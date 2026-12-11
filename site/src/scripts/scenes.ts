@@ -6,19 +6,30 @@ const ICONS = {
   play: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 5l12 7-12 7z"/></svg>',
 };
 
+const escape = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+const markdown = (text: string) => escape(text).split('\n').map((line) => {
+  const inline = line.replace(/`([^`]+)`/g, '<span class="md-code">`$1`</span>');
+  if (line.startsWith('#')) return `<span class="md-heading">${inline}</span>`;
+  if (line.startsWith('- ')) return `<span class="md-bullet">-</span>${inline.slice(1)}`;
+  return inline;
+}).join('\n');
+const render = (node: HTMLElement, text: string) => {
+  if (node.dataset.format === 'md') node.innerHTML = markdown(text); else node.textContent = text;
+};
+
 type Step = { caption: string; hold: number };
 type Scene = { step: number; playing: boolean; timer?: number };
 
 const typeInto = (node: HTMLElement, text: string, step: number, scene: Scene) => {
   const speed = text.length > 40 ? 12 : 90;
-  node.textContent = '';
+  render(node, '');
   node.classList.add('caret');
-  if (STILL) { node.textContent = text; node.classList.remove('caret'); return; }
+  if (STILL) { render(node, text); node.classList.remove('caret'); return; }
   let shown = 0;
   const tick = () => {
     if (scene.step !== step) return;
     shown += 1;
-    node.textContent = text.slice(0, shown);
+    render(node, text.slice(0, shown));
     if (shown < text.length) setTimeout(tick, speed); else node.classList.remove('caret');
   };
   setTimeout(tick, 350);
@@ -30,7 +41,7 @@ const marksFor = (node: HTMLElement) => (node.dataset.marks || '').split(' ').fi
 });
 
 const textFor = (node: HTMLElement) => node.dataset.type
-  ?? document.querySelector<HTMLTemplateElement>(`template[data-template="${node.dataset.typeTemplate}"]`)?.content.textContent?.trim()
+  ?? document.querySelector<HTMLElement>(`[data-template="${node.dataset.typeTemplate}"]`)?.textContent?.trim()
   ?? '';
 
 const setUp = (root: HTMLElement) => {
@@ -66,7 +77,7 @@ const setUp = (root: HTMLElement) => {
       const text = textFor(node);
       const at = Number(node.dataset.step);
       if (step === at) typeInto(node, text, step, scene);
-      else { node.classList.remove('caret'); node.textContent = step > at ? text : ''; }
+      else { node.classList.remove('caret'); render(node, step > at ? text : ''); }
     });
     caption.innerHTML = steps[step].caption;
     controls.querySelectorAll('[data-to]').forEach((dot, i) => {

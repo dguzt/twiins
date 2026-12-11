@@ -59,15 +59,14 @@ import '../styles/flow.css';
           </ul>
           <div class="md" data-at="3">
             <div>
-              <div class="md-head">~/.claude-acme/CLAUDE.md</div>
-              <pre><span data-type-template="md" data-step="3"></span></pre>
+              <div class="md-head"><File />~/.claude-acme/CLAUDE.md<span class="md-badge">written once, never replaced</span></div>
+              <pre><span data-type-template="md" data-format="md" data-step="3"></span></pre>
             </div>
           </div>
         </div>
       </div>
 
-      <template data-template="md">
-# Twiins profile: Acme
+      <pre hidden data-template="md"># Twiins profile: Acme
 
 This Claude account runs from its own folder: `~/.claude-acme`.
 Its sessions, history, skills, plugins and settings live there, not in `~/.claude`.
@@ -77,8 +76,7 @@ Its sessions, history, skills, plugins and settings live there, not in `~/.claud
 - Do not read or write `~/.claude` or another `~/.claude-*` folder unless asked.
   Those belong to other accounts.
 
-Created by Twiins. Removing Twiins leaves this folder as it is.
-      </template>
+Created by Twiins. Removing Twiins leaves this folder as it is.</pre>
 
       <Player for="make">
         <li data-hold="2400">Your Mac before: Claude and its usual folders.</li>
