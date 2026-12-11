@@ -1,0 +1,46 @@
+id = "claude"
+name = "Claude"
+bundle_id = "com.anthropic.claudefordesktop"
+framework = "electron"
+
+[isolation]
+strategy = "data-dir-flag"
+own_icon_copy = true
+launch_args = ["--user-data-dir={data_dir}"]
+env = { CLAUDE_CONFIG_DIR = "{config_dir}" }
+default_data_dir = "~/Library/Application Support/Claude"
+default_config_dir = "~/.claude"
+
+[account_folder]
+command = "claude"
+instructions_file = "CLAUDE.md"
+sessions_folder = "projects"
+session_records = "claude-code-sessions"
+session_record_key = "cliSessionId"
+instructions = """
+# Twiins profile: {profile}
+
+This Claude account runs from its own folder: `{folder}`.
+Its sessions, history, skills, plugins and settings live there, not in `{usual}`.
+
+- Past sessions: `{folder}/projects/`
+- Skills: `{folder}/skills/`
+- Do not read or write `{usual}` or another `{usual}-*` folder unless asked.
+  Those belong to other accounts.
+
+Created by Twiins. Removing Twiins leaves this folder as it is.
+"""
+
+[links]
+schemes = ["claude"]
+reclaimed_on_launch = true
+
+[updates]
+blocked_by_running_copies = true
+
+[evidence]
+status = "verified"
+tested_version = "6.28899.6"
+tested_on = "macOS 14.6"
+tested_date = "2026-11-23"
+notes = "Sign-in through Google completed in a second copy using link routing."

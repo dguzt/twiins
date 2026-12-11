@@ -1,0 +1,15 @@
+[package]
+name = "twiins-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "twiins"
+path = "src/main.rs"
+
+[dependencies]
+twiins-core = { path = "../core" }
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+serde_json = "1"

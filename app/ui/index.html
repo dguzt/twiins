@@ -1,0 +1,1040 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Twiins</title>
+<style>
+  :root {
+    --bg: #f6f5fb;
+    --surface: #ffffff;
+    --raised: #ffffff;
+    --ink: #1c1a2e;
+    --muted: #6b6880;
+    --line: #e4e2ee;
+    --brand: #5846e8;
+    --brand-twin: #f0447c;
+    --on-brand: #ffffff;
+    --live: #17b26a;
+    --live-text: #0b7a45;
+    --tint: 50%;
+    --danger: #d92d4b;
+    --glow: 0.5;
+    --shadow: 0 1px 2px rgba(28, 26, 46, 0.06), 0 8px 24px -12px rgba(28, 26, 46, 0.18);
+
+    --c-blue: #2e8bff;
+    --c-orange: #ff7a1a;
+    --c-green: #12b886;
+    --c-purple: #8b5cf6;
+    --c-red: #f0447c;
+    --c-yellow: #f2b01e;
+
+    --rounded: ui-rounded, "SF Pro Rounded", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+    --text: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #151320;
+      --surface: #1f1d2e;
+      --raised: #282539;
+      --ink: #f1effa;
+      --muted: #a09db5;
+      --line: #322f45;
+      --brand: #8f82ff;
+      --brand-twin: #ff6f9c;
+      --on-brand: #14121f;
+      --live: #3ddc91;
+      --live-text: #3ddc91;
+      --tint: 70%;
+      --danger: #ff7a90;
+      --glow: 0.32;
+      --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 10px 28px -12px rgba(0, 0, 0, 0.6);
+      color-scheme: dark;
+    }
+  }
+
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 13px/1.45 var(--text);
+    -webkit-font-smoothing: antialiased;
+    user-select: none;
+    -webkit-user-select: none;
+    cursor: default;
+    overflow-x: hidden;
+  }
+
+  .twin-glow {
+    position: fixed;
+    inset: -120px -80px auto auto;
+    width: 380px;
+    height: 300px;
+    pointer-events: none;
+    opacity: var(--glow);
+    filter: blur(56px);
+  }
+  .twin-glow i { position: absolute; width: 190px; height: 190px; border-radius: 50%; }
+  .twin-glow i:first-child { background: var(--brand); left: 40px; top: 50px; }
+  .twin-glow i:last-child { background: var(--brand-twin); left: 150px; top: 70px; }
+
+  header {
+    position: relative;
+    padding: 52px 16px 14px 24px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  h1 {
+    font: 700 26px/1.1 var(--rounded);
+    letter-spacing: -0.01em;
+    margin: 0;
+    flex: 1;
+  }
+  .icon-button {
+    border: 0; background: none; width: 32px; height: 32px; border-radius: 50%;
+    display: grid; place-items: center; color: var(--muted);
+  }
+  .icon-button:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); color: var(--ink); }
+  .icon-button:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+  #back { margin-left: -8px; }
+
+  main { position: relative; padding: 6px 16px 24px; display: flex; flex-direction: column; gap: 14px; }
+
+  .profiles { display: flex; flex-direction: column; gap: 8px; }
+
+  .profile {
+    --c: var(--muted);
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    width: 100%;
+    padding: 12px 14px;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    background: var(--surface);
+    box-shadow: var(--shadow);
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    transition: transform 120ms ease, border-color 120ms ease;
+  }
+  .profile:hover { border-color: color-mix(in srgb, var(--c) 55%, var(--line)); }
+  .profile:active { transform: scale(0.985); }
+
+  .avatar {
+    position: relative;
+    isolation: isolate;
+    flex: none;
+    width: 44px;
+    height: 44px;
+    margin-right: 5px;
+    display: grid;
+    place-items: center;
+    border-radius: 13px;
+    background: linear-gradient(155deg, var(--c), color-mix(in srgb, var(--c) 82%, black));
+    color: #fff;
+    font: 700 19px/1 var(--rounded);
+  }
+  .profile.pale .avatar {
+    background: linear-gradient(155deg, color-mix(in srgb, var(--c) 72%, white), var(--c));
+    color: #1c1a2e;
+  }
+  .avatar::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background: var(--c);
+    opacity: 0.3;
+    transform: translate(6px, -5px);
+  }
+  .avatar .presence {
+    position: absolute;
+    right: -4px;
+    bottom: -4px;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--live);
+    border: 3px solid var(--surface);
+  }
+
+  .who { flex: 1; min-width: 0; }
+  .who b { display: block; font: 600 15px/1.25 var(--rounded); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .who span { color: var(--muted); font-size: 12px; }
+  .who span.open { color: var(--live-text); font-weight: 500; }
+
+  .actions { display: flex; align-items: center; gap: 4px; }
+
+  button { font: inherit; color: inherit; cursor: default; }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+
+  .pill {
+    border: 0;
+    border-radius: 999px;
+    padding: 6px 14px;
+    font-weight: 600;
+    background: color-mix(in srgb, var(--c, var(--brand)) 13%, transparent);
+    color: color-mix(in srgb, var(--c, var(--brand)) var(--tint), var(--ink));
+  }
+  .pill:hover { background: color-mix(in srgb, var(--c, var(--brand)) 22%, transparent); }
+  .pill.solid { background: var(--brand); color: var(--on-brand); }
+  .pill.solid:hover { background: color-mix(in srgb, var(--brand) 88%, var(--ink)); }
+  .pill.danger { background: color-mix(in srgb, var(--danger) 14%, transparent); color: var(--danger); }
+
+  .ghost {
+    border: 0;
+    background: none;
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    color: var(--muted);
+    display: grid;
+    place-items: center;
+    opacity: 0;
+    transition: opacity 120ms ease;
+  }
+  .profile:hover .ghost, .ghost:focus-visible { opacity: 1; }
+  .ghost:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); color: var(--danger); }
+
+  .add {
+    border: 1.5px dashed color-mix(in srgb, var(--brand) 40%, var(--line));
+    border-radius: 16px;
+    background: none;
+    padding: 13px 14px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    width: 100%;
+    color: var(--brand);
+    font-weight: 600;
+    text-align: left;
+  }
+  .add:hover { background: color-mix(in srgb, var(--brand) 6%, transparent); }
+  .add .plus {
+    width: 44px; height: 44px; margin-right: 5px; border-radius: 13px; display: grid; place-items: center;
+    background: color-mix(in srgb, var(--brand) 12%, transparent); font: 400 24px/1 var(--rounded);
+  }
+
+  form {
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    background: var(--surface);
+    box-shadow: var(--shadow);
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    animation: unfold 160ms ease-out;
+  }
+  @keyframes unfold { from { opacity: 0; transform: translateY(-6px); } }
+  @media (prefers-reduced-motion: reduce) { form { animation: none; } .profile, .ghost { transition: none; } }
+
+  .app-icon { width: 44px; height: 44px; display: grid; place-items: center; }
+  .app-icon img { width: 44px; height: 44px; display: block; }
+  .app-icon.letter { border-radius: 11px; background: color-mix(in srgb, var(--ink) 12%, transparent); font: 700 19px/1 var(--rounded); color: var(--muted); }
+  .hint { margin: 0; color: var(--muted); font-size: 12px; }
+  .chosen { display: flex; align-items: center; gap: 10px; }
+  .chosen .app-icon, .chosen .app-icon img { width: 32px; height: 32px; }
+  .chosen b { flex: 1; font: 600 15px/1.25 var(--rounded); }
+
+  .field { display: flex; flex-direction: column; gap: 6px; }
+  .field > label, .field > .label { font-weight: 600; }
+  input[type="text"] {
+    font: 14px var(--text);
+    padding: 8px 11px;
+    border-radius: 9px;
+    border: 1px solid var(--line);
+    background: var(--bg);
+    color: var(--ink);
+    user-select: text;
+    -webkit-user-select: text;
+  }
+  .swatches { display: flex; gap: 10px; }
+  .swatches label { position: relative; display: block; }
+  .swatches input { position: absolute; opacity: 0; inset: 0; }
+  .swatches span {
+    display: block; width: 28px; height: 28px; border-radius: 9px;
+    background: linear-gradient(155deg, color-mix(in srgb, var(--c) 72%, white), var(--c));
+    transition: transform 100ms ease;
+  }
+  .swatches input:checked + span { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--c); transform: scale(1.05); }
+  .swatches input:focus-visible + span { outline: 2px solid var(--brand); outline-offset: 5px; }
+
+  .check { display: flex; gap: 9px; align-items: flex-start; }
+  .check input { margin-top: 2px; accent-color: var(--brand); }
+  .check small { display: block; color: var(--muted); font-size: 12px; }
+  .form-actions { display: flex; justify-content: flex-end; gap: 8px; }
+  .plain { border: 0; background: none; padding: 6px 12px; border-radius: 999px; color: var(--muted); font-weight: 600; }
+  .plain:hover { background: color-mix(in srgb, var(--ink) 7%, transparent); }
+
+  .first-run {
+    border-radius: 18px;
+    padding: 22px 20px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    box-shadow: var(--shadow);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .first-run h2 { margin: 0; font: 700 17px/1.25 var(--rounded); }
+  .first-run p { margin: 0; color: var(--muted); }
+  .first-run .row { display: flex; gap: 8px; }
+  .first-run input { flex: 1; min-width: 0; }
+
+  .routing {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 14px;
+    border-radius: 16px;
+    background: color-mix(in srgb, var(--ink) 4%, transparent);
+  }
+  .routing div { flex: 1; }
+  .routing b { display: block; font-weight: 600; }
+  .routing span { color: var(--muted); font-size: 12px; }
+  .switch {
+    flex: none;
+    width: 42px;
+    height: 26px;
+    border-radius: 999px;
+    border: 0;
+    padding: 2px;
+    background: color-mix(in srgb, var(--ink) 20%, transparent);
+    transition: background 160ms ease;
+  }
+  .switch::after {
+    content: "";
+    display: block;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+    transition: transform 160ms ease;
+  }
+  .switch[aria-checked="true"] { background: var(--live); }
+  .switch[aria-checked="true"]::after { transform: translateX(16px); }
+  @media (prefers-reduced-motion: reduce) { .switch, .switch::after { transition: none; } }
+
+  #message {
+    border-radius: 12px;
+    padding: 10px 14px;
+    background: color-mix(in srgb, var(--danger) 12%, transparent);
+    color: var(--danger);
+    user-select: text;
+    -webkit-user-select: text;
+  }
+
+  .pill:disabled { opacity: 0.6; }
+  .field-hint { color: var(--danger); font-size: 12px; }
+  #message { display: flex; flex-direction: column; gap: 8px; }
+  .message-actions { display: flex; gap: 14px; }
+  .message-actions button { border: 0; background: none; padding: 0; color: inherit; font-weight: 700; text-decoration: underline; }
+  .toast {
+    display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 12px;
+    background: var(--ink); color: var(--bg);
+  }
+  .toast span { flex: 1; }
+  .toast button { border: 0; background: none; color: inherit; font-weight: 700; text-decoration: underline; padding: 2px 4px; }
+  .settings { display: flex; flex-direction: column; gap: 14px; }
+  .setting {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 14px; border-radius: 16px; background: color-mix(in srgb, var(--ink) 4%, transparent);
+  }
+  .setting label { font-weight: 600; }
+  .health { margin: 0; padding: 0 14px; list-style: none; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+  .health li { padding-left: 22px; position: relative; }
+  .health li::before { content: "!"; position: absolute; left: 0; top: 1px; width: 15px; height: 15px; border-radius: 50%; background: var(--danger); color: var(--surface); font: 700 11px/15px var(--rounded); text-align: center; }
+  .health li.fine::before { content: "✓"; background: var(--live); }
+  .space { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 16px; background: color-mix(in srgb, var(--ink) 4%, transparent); }
+  .space > div { display: flex; flex-direction: column; gap: 2px; }
+  .space > div span, .space .empty { color: var(--muted); font-size: 13px; }
+  .space ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
+  .space li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+  .space li .who { flex: 1 1 160px; display: flex; flex-direction: column; }
+  .space li .who small { color: var(--muted); font-size: 12px; }
+  .space li .swatch { width: 10px; height: 10px; border-radius: 50%; background: var(--c); flex: none; }
+  .space li .actions { display: flex; gap: 6px; }
+  .space li .warning { flex-basis: 100%; margin: 0; font-size: 12px; color: var(--danger); }
+  .help { padding: 4px 14px 0; }
+  .help h2 { margin: 0 0 8px; font: 600 13px/1.3 var(--rounded); }
+  .help ul { margin: 0; padding-left: 1.2em; color: var(--muted); font-size: 13px; display: flex; flex-direction: column; gap: 6px; }
+  .reopen-ask { margin: -2px 14px 6px; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--danger) 8%, transparent); font-size: 12.5px; display: flex; flex-direction: column; gap: 6px; }
+  .reopen-ask p { margin: 0; }
+  .reopen-ask .buttons { display: flex; justify-content: flex-end; gap: 8px; }
+  .warnings { margin: -2px 14px 4px; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--danger); }
+  .folders summary { font-weight: 600; cursor: default; }
+  .folders[open] summary { margin-bottom: 10px; }
+  .folder { display: flex; align-items: center; gap: 12px; padding: 6px 0; }
+  .folder div { flex: 1; min-width: 0; }
+  .folder b { display: block; font-weight: 600; }
+  .folder span { display: block; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+  .upkeep { display: flex; gap: 4px; margin-left: -12px; }
+  select {
+    font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--line);
+    border-radius: 8px; padding: 5px 8px;
+  }
+  select:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+</style>
+</head>
+<body>
+  <div class="twin-glow" aria-hidden="true"><i></i><i></i></div>
+
+  <header data-tauri-drag-region>
+    <button class="icon-button" id="back" type="button" hidden>
+      <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3L5 8l5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+    <h1 data-tauri-drag-region id="view-title"></h1>
+    <button class="icon-button" id="open-settings" type="button">
+      <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3h.1a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8v.1a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+    </button>
+  </header>
+
+  <main id="profiles-view">
+    <div id="message" role="alert" hidden>
+      <span id="message-text"></span>
+      <div class="message-actions">
+        <button type="button" id="copy-details" data-t="copy_details"></button>
+        <button type="button" id="dismiss-message" data-t="dismiss"></button>
+      </div>
+    </div>
+    <div class="toast" id="undo-toast" role="status" hidden>
+      <span id="undo-text"></span>
+      <button type="button" id="undo-button" data-t="undo"></button>
+    </div>
+
+    <div class="toast" id="notice" role="status" hidden>
+      <span id="notice-text"></span>
+      <button type="button" id="dismiss-notice" data-t="dismiss"></button>
+    </div>
+
+    <section class="first-run" id="first-run" hidden>
+      <h2 id="first-run-title"></h2>
+      <p data-t="first_run_body"></p>
+      <div class="row">
+        <input type="text" id="first-name" autocomplete="off">
+        <button class="pill solid" id="keep-current-first" type="button"></button>
+      </div>
+    </section>
+
+    <div class="profiles" id="profiles"></div>
+
+    <button class="add" id="show-form" type="button"><span class="plus" aria-hidden="true">+</span><span data-t="add_account"></span></button>
+
+    <form id="new-profile" hidden>
+      <div class="chosen" id="chosen-app"></div>
+      <div class="field">
+        <label for="name" data-t="name"></label>
+        <input type="text" id="name" autocomplete="off" required aria-describedby="name-hint">
+        <span class="field-hint" id="name-hint" hidden></span>
+      </div>
+      <div class="field">
+        <span class="label" id="colour-label" data-t="colour"></span>
+        <div class="swatches" id="colours" role="radiogroup" aria-labelledby="colour-label"></div>
+      </div>
+      <label class="check" id="keep-current-row" hidden>
+        <input type="checkbox" id="keep-current">
+        <span><span id="keep-current-text"></span><small data-t="use_current_detail"></small></span>
+      </label>
+      <details class="folders" id="folders">
+        <summary id="folders-title"></summary>
+        <div class="folder">
+          <div><b data-t="folder_data"></b><span id="folder-data-path"></span></div>
+          <button class="pill" type="button" data-choose="data" data-t="choose_folder"></button>
+        </div>
+        <div class="folder" id="folder-config-row">
+          <div><b data-t="folder_config"></b><span id="folder-config-path"></span></div>
+          <button class="pill" type="button" data-choose="config" data-t="choose_folder"></button>
+        </div>
+      </details>
+      <div class="upkeep" id="upkeep" hidden>
+        <button class="plain" type="button" id="back-up" data-t="back_up"></button>
+        <button class="plain" type="button" id="start-over"></button>
+      </div>
+      <div class="form-actions">
+        <button class="plain" type="button" id="cancel-form" data-t="cancel"></button>
+        <button class="pill solid" type="submit" id="create-profile" data-t="create_profile"></button>
+      </div>
+    </form>
+
+  </main>
+
+  <main class="settings" id="settings-view" hidden>
+    <div class="routing">
+      <div>
+        <b data-t="routing_title"></b>
+        <span id="routing-detail"></span>
+      </div>
+      <button class="switch" id="routing-switch" type="button" role="switch" aria-checked="false"></button>
+    </div>
+    <div class="routing">
+      <div><b data-t="start_at_login"></b></div>
+      <button class="switch" id="login-switch" type="button" role="switch" aria-checked="false"></button>
+    </div>
+    <div class="routing">
+      <div>
+        <b data-t="health_title"></b>
+        <span data-t="health_detail"></span>
+      </div>
+      <button class="pill" id="run-health" type="button" data-t="health_run"></button>
+    </div>
+    <ul class="health" id="health-results" role="status" hidden></ul>
+    <section class="space" aria-labelledby="space-title">
+      <div>
+        <b id="space-title" data-t="space_title"></b>
+        <span data-t="space_detail"></span>
+      </div>
+      <ul id="space-list"></ul>
+      <p class="hint" id="space-status" role="status" hidden></p>
+    </section>
+    <div class="setting">
+      <label for="language" data-t="language"></label>
+      <select id="language"></select>
+    </div>
+    <div class="routing">
+      <div>
+        <b id="version-title"></b>
+        <span id="version-detail" data-t="version_detail"></span>
+      </div>
+      <button class="pill" id="see-versions" type="button" data-t="see_versions"></button>
+    </div>
+    <section class="help">
+      <h2 data-t="help_title"></h2>
+      <ul>
+        <li data-t="help_profiles"></li>
+        <li data-t="help_links"></li>
+        <li data-t="help_remove"></li>
+      </ul>
+    </section>
+  </main>
+
+<script>
+const invoke = (command, args) => window.__TAURI__.core.invoke(command, args);
+const COLOURS = ["blue", "orange", "green", "purple", "red", "yellow"];
+const PALE_COLOURS = ["orange", "green", "yellow"];
+const LANGUAGE_NAMES = { en: "English", es: "Español", pt: "Português" };
+const CLAUDE_APP = "claude";
+const OPENING_TIMEOUT_MS = 30000;
+const UNDO_WINDOW_MS = 10000;
+
+const $ = (id) => document.getElementById(id);
+const state = {
+  texts: {},
+  profiles: [],
+  apps: [],
+  linksOn: false,
+  view: "profiles",
+  adding: null,
+  editing: null,
+  startAtLogin: false,
+  chosenApp: null,
+  opening: new Map(),
+  removed: null,
+  problemCode: null,
+  loadFailed: false,
+  undoTimer: null,
+  folders: { data: null, config: null },
+  confirmingReset: false,
+  confirmingFree: null,
+  confirmingReopen: null,
+  space: [],
+  reopening: null,
+  notice: null,
+};
+
+function t(key, values = {}) {
+  let text = state.texts[key] ?? key;
+  for (const [name, value] of Object.entries(values)) text = text.replaceAll(`{${name}}`, value);
+  return text;
+}
+
+function escapeHtml(text) {
+  return String(text).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+function showError(error) {
+  state.problemCode = error?.code ?? "error_unexpected";
+  $("message-text").textContent = error?.message ?? t("error_unexpected");
+  $("message").hidden = false;
+}
+
+async function copyProblemDetails() {
+  const details = await invoke("problem_report", { code: state.problemCode });
+  await navigator.clipboard.writeText(details);
+  $("message-text").textContent = t("details_copied");
+}
+
+async function run(action) {
+  $("message").hidden = true;
+  let failure = null;
+  try {
+    await action();
+  } catch (error) {
+    failure = error;
+  }
+  await render();
+  if (failure) showError(failure);
+}
+
+function appNamed(recipeId) {
+  return state.apps.find((app) => app.recipe_id === recipeId);
+}
+
+function appIcon(app) {
+  return app.icon
+    ? `<span class="app-icon"><img src="${app.icon}" alt=""></span>`
+    : `<span class="app-icon letter" aria-hidden="true">${escapeHtml(app.name[0])}</span>`;
+}
+
+function isOpening(profile) {
+  const startedAt = state.opening.get(profile.id);
+  if (!startedAt) return false;
+  if (profile.pid || Date.now() - startedAt > OPENING_TIMEOUT_MS) {
+    state.opening.delete(profile.id);
+    return false;
+  }
+  return true;
+}
+
+function profileRow(p) {
+  const colour = COLOURS.includes(p.colour) ? `var(--c-${p.colour})` : "var(--muted)";
+  const initial = escapeHtml((p.name.trim()[0] || "?").toUpperCase());
+  const opening = isOpening(p) || state.reopening === p.id;
+  const status = p.pid
+    ? `<span class="open">${escapeHtml(t("open_now"))}</span>`
+    : `<span>${escapeHtml(p.adopted ? t("original_install", { app: p.app_name }) : p.app_name)}</span>`;
+  const buttonLabel = opening ? t("opening") : p.needs_reopen ? t("reopen") : p.pid ? t("show") : t("open");
+  const buttonAction = p.needs_reopen ? "reopen" : "open";
+  const warnings = p.warnings.length
+    ? `<ul class="warnings">${p.warnings.map((warning) => `<li>${escapeHtml(warning)}</li>`).join("")}</ul>`
+    : "";
+  const removeLabel = escapeHtml(t("remove_profile", { name: p.name }));
+  const editLabel = escapeHtml(t("edit_profile", { name: p.name }));
+  return `<div class="profile${PALE_COLOURS.includes(p.colour) ? " pale" : ""}" style="--c: ${colour}">
+    <div class="avatar">${initial}${p.pid ? `<i class="presence"></i>` : ""}</div>
+    <div class="who"><b>${escapeHtml(p.name)}</b>${status}</div>
+    <div class="actions">
+      <button class="ghost" data-edit="${escapeHtml(p.id)}" type="button" aria-label="${editLabel}" title="${editLabel}">
+        <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 12l.6-2.8L9.8 2l2.2 2.2-7.2 7.2L2 12z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+      </button>
+      <button class="ghost" data-remove="${escapeHtml(p.id)}" type="button" aria-label="${removeLabel}" title="${removeLabel}">
+        <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 3l8 8M11 3l-8 8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      </button>
+      <button class="pill" data-${buttonAction}="${escapeHtml(p.id)}" type="button"${opening ? " disabled" : ""}>${escapeHtml(buttonLabel)}</button>
+    </div>
+  </div>${warnings}${reopenConfirmation(p)}`;
+}
+
+function nextFreeColour() {
+  const used = state.profiles.map((p) => p.colour);
+  return COLOURS.find((colour) => !used.includes(colour)) || COLOURS[0];
+}
+
+function nameIsTaken(name) {
+  const wanted = name.trim().toLowerCase();
+  return wanted !== "" && state.profiles.some((p) => p.id !== state.editing && p.name.trim().toLowerCase() === wanted);
+}
+
+function renderStaticTexts(data) {
+  document.documentElement.lang = data.language;
+  document.querySelectorAll("[data-t]").forEach((element) => { element.textContent = t(element.dataset.t); });
+  const firstApp = appNamed(CLAUDE_APP)?.name ?? "Claude";
+  $("first-run-title").textContent = t("first_run_title", { app: firstApp });
+  $("keep-current-first").textContent = t("keep_current_button", { app: firstApp });
+  $("first-name").setAttribute("aria-label", t("first_run_name_label", { app: firstApp }));
+  if (!$("first-name").dataset.touched) $("first-name").value = t("first_run_default_name");
+  $("name").placeholder = t("name_placeholder");
+  $("routing-switch").setAttribute("aria-label", t("routing_title"));
+  $("login-switch").setAttribute("aria-label", t("start_at_login"));
+  for (const [id, key] of [["open-settings", "settings"], ["back", "back"]]) {
+    $(id).setAttribute("aria-label", t(key));
+    $(id).title = t(key);
+  }
+  $("colours").querySelectorAll("label").forEach((label) => {
+    const name = t(`colour_${label.dataset.colour}`);
+    label.title = name;
+    label.querySelector("input").setAttribute("aria-label", name);
+  });
+  const options = [`<option value="">${escapeHtml(t("language_system"))}</option>`]
+    .concat(data.languages.map((code) => `<option value="${code}">${LANGUAGE_NAMES[code] ?? code}</option>`));
+  $("language").innerHTML = options.join("");
+  $("language").value = data.language_setting ?? "";
+}
+
+function renderView() {
+  const inSettings = state.view === "settings";
+  $("view-title").textContent = t(inSettings ? "settings" : "window_title");
+  $("profiles-view").hidden = inSettings;
+  $("settings-view").hidden = !inSettings;
+  $("back").hidden = !inSettings;
+  $("open-settings").hidden = inSettings;
+}
+
+function showView(view) {
+  state.view = view;
+  state.confirmingFree = null;
+  $("space-status").hidden = true;
+  renderView();
+  if (view === "settings") run(loadSpace);
+  $(view === "settings" ? "back" : "open-settings").focus();
+}
+
+function renderAddFlow() {
+  const app = appNamed(state.chosenApp);
+  $("show-form").hidden = state.adding !== null || state.profiles.length === 0;
+  $("new-profile").hidden = state.adding !== "form";
+  const edited = state.profiles.find((p) => p.id === state.editing);
+  if (app) {
+    const title = edited ? t("edit_profile", { name: edited.name }) : t("new_profile_for", { app: app.name });
+    $("chosen-app").innerHTML = `${appIcon(app)}<b>${escapeHtml(title)}</b>`;
+    $("keep-current-text").textContent = t("use_current", { app: app.name });
+    $("keep-current-row").hidden = Boolean(edited) || state.profiles.some((p) => p.adopted && p.app === app.recipe_id);
+  }
+  $("create-profile").textContent = t(edited ? "save_changes" : "create_profile");
+  $("folders-title").textContent = t(edited ? "folders_edit_title" : "folders_title");
+  $("folders").hidden = $("keep-current").checked;
+  $("folder-data-path").textContent = state.folders.data ?? t("folder_new");
+  $("folder-config-path").textContent = state.folders.config ?? t("folder_new");
+  $("folder-config-row").hidden = !app?.separate_settings;
+  $("upkeep").hidden = !edited;
+  $("start-over").textContent = t(state.confirmingReset ? "start_over_confirm" : "start_over");
+  if (!document.querySelector("input[name=colour]:checked")) {
+    document.querySelector(`input[name=colour][value=${nextFreeColour()}]`).checked = true;
+  }
+  renderNameCheck();
+}
+
+function renderNameCheck() {
+  const taken = nameIsTaken($("name").value);
+  $("name-hint").hidden = !taken;
+  $("name-hint").textContent = taken ? t("name_taken", { name: $("name").value.trim() }) : "";
+  $("create-profile").disabled = taken;
+}
+
+function renderNotice() {
+  $("notice").hidden = state.notice === null;
+  $("notice-text").textContent = state.notice ?? "";
+}
+
+function renderUndo() {
+  $("undo-toast").hidden = state.removed === null;
+  if (state.removed) $("undo-text").textContent = t("removed", { name: state.removed.name });
+}
+
+async function render() {
+  let data;
+  try {
+    data = await invoke("overview");
+  } catch (error) {
+    state.loadFailed = true;
+    showError(error);
+    return;
+  }
+  if (state.loadFailed) {
+    state.loadFailed = false;
+    $("message").hidden = true;
+  }
+  Object.assign(state, {
+    texts: data.texts, profiles: data.profiles, apps: data.apps, linksOn: data.links_on, startAtLogin: data.start_at_login,
+  });
+
+  renderStaticTexts(data);
+  renderView();
+  $("first-run").hidden = state.profiles.length > 0;
+  $("profiles").innerHTML = state.profiles.map(profileRow).join("");
+  renderAddFlow();
+  renderUndo();
+  renderNotice();
+  $("version-title").textContent = t("version_title", { version: data.version });
+  $("version-detail").hidden = !data.releases_url;
+  $("see-versions").hidden = !data.releases_url;
+  $("routing-switch").setAttribute("aria-checked", String(state.linksOn));
+  $("routing-detail").textContent = t(state.linksOn ? "routing_on" : "routing_off");
+  $("login-switch").setAttribute("aria-checked", String(state.startAtLogin));
+}
+
+function startEditing(id) {
+  const profile = state.profiles.find((p) => p.id === id);
+  if (!profile) return;
+  state.editing = id;
+  state.chosenApp = profile.app;
+  $("name").value = profile.name;
+  state.folders = { data: profile.data_dir, config: profile.config_dir ?? null };
+  document.querySelectorAll("input[name=colour]").forEach((input) => { input.checked = input.value === profile.colour; });
+  setAdding("form");
+}
+
+function formatSize(bytes) {
+  const gigabytes = bytes >= 1e9;
+  return new Intl.NumberFormat(document.documentElement.lang, { style: "unit", unit: gigabytes ? "gigabyte" : "megabyte", maximumFractionDigits: 1 })
+    .format(bytes / (gigabytes ? 1e9 : 1e6));
+}
+
+function spaceRow(item) {
+  const colour = COLOURS.includes(item.colour) ? `var(--c-${item.colour})` : "var(--muted)";
+  const facts = escapeHtml(t("space_item", { size: formatSize(item.bytes), sessions: item.sessions }));
+  const confirming = state.confirmingFree === item.id;
+  const actions = confirming
+    ? `<p class="warning">${escapeHtml(t("space_free_warning", { name: item.name, sessions: item.sessions }))}</p>
+       <button class="plain" type="button" data-space="cancel">${escapeHtml(t("cancel"))}</button>
+       <button class="pill danger" type="button" data-space="free" data-id="${escapeHtml(item.id)}">${escapeHtml(t("space_free_confirm"))}</button>`
+    : `<span class="actions"><button class="plain" type="button" data-space="ask" data-id="${escapeHtml(item.id)}">${escapeHtml(t("space_free"))}</button>
+       <button class="pill" type="button" data-space="restore" data-id="${escapeHtml(item.id)}">${escapeHtml(t("space_restore"))}</button></span>`;
+  return `<li style="--c: ${colour}"><span class="swatch" aria-hidden="true"></span><span class="who"><b>${escapeHtml(item.name)}</b><small>${facts}</small></span>${actions}</li>`;
+}
+
+async function loadSpace() {
+  state.space = await invoke("space");
+  $("space-list").innerHTML = state.space.length
+    ? state.space.map(spaceRow).join("")
+    : `<li class="empty">${escapeHtml(t("space_empty"))}</li>`;
+}
+
+function showSpaceStatus(text) {
+  $("space-status").textContent = text;
+  $("space-status").hidden = false;
+}
+
+async function spaceAction(button) {
+  const item = state.space.find((entry) => entry.id === button.dataset.id);
+  const action = button.dataset.space;
+  state.confirmingFree = action === "ask" ? item.id : null;
+  if (action === "restore") {
+    await invoke("restore_removed", { id: item.id });
+    showSpaceStatus(t("space_restored", { name: item.name }));
+  }
+  if (action === "free") {
+    await invoke("free_space", { id: item.id });
+    showSpaceStatus(t("space_freed", { name: item.name }));
+  }
+  await loadSpace();
+  if (action === "ask") $("space-list").querySelector("[data-space=cancel]").focus();
+}
+
+async function runHealthCheck() {
+  const problems = await invoke("health_check");
+  const lines = problems.length ? problems.map((text) => `<li>${escapeHtml(text)}</li>`) : [`<li class="fine">${escapeHtml(t("health_ok"))}</li>`];
+  $("health-results").innerHTML = lines.join("");
+  $("health-results").hidden = false;
+}
+
+function resetForm() {
+  $("name").value = "";
+  $("keep-current").checked = false;
+  $("folders").open = false;
+  state.folders = { data: null, config: null };
+  state.confirmingReset = false;
+  document.querySelectorAll("input[name=colour]").forEach((input) => { input.checked = false; });
+}
+
+function setAdding(step) {
+  state.adding = step;
+  if (step === null) {
+    state.chosenApp = null;
+    state.editing = null;
+    resetForm();
+  }
+  render().then(() => { if (step === "form") $("name").focus(); });
+}
+
+function forgetRemoved() {
+  clearTimeout(state.undoTimer);
+  state.removed = null;
+  renderUndo();
+}
+
+async function removeProfile(id) {
+  const removed = await invoke("remove_profile", { id });
+  clearTimeout(state.undoTimer);
+  state.removed = removed;
+  state.undoTimer = setTimeout(forgetRemoved, UNDO_WINDOW_MS);
+}
+
+async function undoRemove() {
+  const profile = state.removed;
+  forgetRemoved();
+  if (profile) await invoke("restore_profile", { profile });
+}
+
+async function openProfile(id) {
+  const profile = state.profiles.find((p) => p.id === id);
+  if (profile && !profile.pid) state.opening.set(id, Date.now());
+  await invoke("open_profile", { id });
+}
+
+async function askToReopen(id) {
+  state.confirmingReopen = { id, carry: await invoke("sessions_to_carry", { id }) };
+}
+
+function reopenConfirmation(p) {
+  const asked = state.confirmingReopen;
+  if (!asked || asked.id !== p.id) return "";
+  const carry = asked.carry;
+  const lines = [];
+  if (carry && carry.sessions > 0) lines.push(t("reopen_carry", { name: p.name, from: carry.from, to: carry.to, sessions: carry.sessions }));
+  if (carry && carry.in_both > 0) lines.push(t("reopen_in_both", { count: carry.in_both }));
+  lines.push(t("reopen_plain", { name: p.name }));
+  const confirm = carry && carry.sessions > 0 ? t("reopen_carry_confirm") : t("reopen_confirm");
+  return `<div class="reopen-ask" role="alertdialog" aria-label="${escapeHtml(t("reopen"))}">
+    ${lines.map((line) => `<p>${escapeHtml(line)}</p>`).join("")}
+    <div class="buttons">
+      <button class="plain" type="button" data-reopen-cancel="1">${escapeHtml(t("cancel"))}</button>
+      <button class="pill solid" type="button" data-reopen-confirm="${escapeHtml(p.id)}">${escapeHtml(confirm)}</button>
+    </div>
+  </div>`;
+}
+
+async function reopenProfile(id) {
+  state.confirmingReopen = null;
+  state.reopening = id;
+  $("profiles").innerHTML = state.profiles.map(profileRow).join("");
+
+  try {
+    await invoke("reopen_profile", { id });
+  } finally {
+    state.reopening = null;
+  }
+}
+
+async function chooseFolder(kind) {
+  const folder = await invoke("choose_folder", { prompt: t(`choose_folder_${kind}_prompt`) });
+  if (folder) {
+    state.folders[kind] = folder;
+    renderAddFlow();
+  }
+}
+
+function closeForm() {
+  state.adding = null;
+  state.chosenApp = null;
+  state.editing = null;
+  resetForm();
+}
+
+async function backUp() {
+  const destination = await invoke("choose_folder", { prompt: t("back_up_prompt") });
+  if (!destination) {
+    return;
+  }
+  const folder = await invoke("back_up_profile", { id: state.editing, destination });
+  state.notice = t("backed_up", { folder });
+}
+
+async function startOver() {
+  if (!state.confirmingReset) {
+    state.confirmingReset = true;
+    return;
+  }
+  state.confirmingReset = false;
+  const profile = state.profiles.find((p) => p.id === state.editing);
+  await invoke("start_over", { id: profile.id });
+  state.notice = t("started_over", { name: profile.name });
+  closeForm();
+}
+
+$("colours").innerHTML = COLOURS.map((colour) =>
+  `<label data-colour="${colour}" style="--c: var(--c-${colour})"><input type="radio" name="colour" value="${colour}"><span></span></label>`
+).join("");
+
+$("profiles").addEventListener("click", (event) => {
+  const target = event.target.closest("button");
+  if (!target) return;
+  if (target.dataset.open) run(() => openProfile(target.dataset.open));
+  if (target.dataset.reopen) run(() => askToReopen(target.dataset.reopen));
+  if (target.dataset.reopenConfirm) run(() => reopenProfile(target.dataset.reopenConfirm));
+  if (target.dataset.reopenCancel) { state.confirmingReopen = null; run(async () => {}); }
+  if (target.dataset.remove) run(() => removeProfile(target.dataset.remove));
+  if (target.dataset.edit) startEditing(target.dataset.edit);
+});
+
+$("undo-button").addEventListener("click", () => run(undoRemove));
+$("copy-details").addEventListener("click", () => copyProblemDetails().catch(() => {}));
+$("dismiss-message").addEventListener("click", () => { $("message").hidden = true; });
+$("show-form").addEventListener("click", () => { state.chosenApp = CLAUDE_APP; setAdding("form"); });
+$("cancel-form").addEventListener("click", () => setAdding(null));
+$("name").addEventListener("input", renderNameCheck);
+$("first-name").addEventListener("input", () => { $("first-name").dataset.touched = "1"; });
+
+$("open-settings").addEventListener("click", () => showView("settings"));
+$("space-list").addEventListener("click", (event) => {
+  const button = event.target.closest("button[data-space]");
+  if (button) run(() => spaceAction(button));
+});
+$("back").addEventListener("click", () => showView("profiles"));
+
+document.addEventListener("keydown", (event) => {
+  if (event.key === "," && event.metaKey) showView("settings");
+  if (event.key !== "Escape") return;
+  if (state.view === "settings") showView("profiles");
+  else if (state.adding !== null) setAdding(null);
+});
+
+$("new-profile").addEventListener("submit", (event) => {
+  event.preventDefault();
+  if (nameIsTaken($("name").value)) return;
+  const name = $("name").value.trim();
+  const colour = document.querySelector("input[name=colour]:checked").value;
+  const keepCurrent = $("keep-current").checked;
+  const editing = state.editing;
+  const original = state.profiles.find((p) => p.id === editing);
+  const { data: dataDir, config: configDir } = keepCurrent ? { data: null, config: null } : state.folders;
+  run(async () => {
+    if (editing) {
+      await invoke("edit_profile", { id: editing, name, colour });
+      const moved = dataDir !== original.data_dir || configDir !== (original.config_dir ?? null);
+      if (moved) {
+        await invoke("set_profile_folders", { id: editing, dataDir, configDir });
+      }
+    } else {
+      await invoke("add_profile", { appId: state.chosenApp, name, colour, keepCurrent, dataDir, configDir });
+    }
+    closeForm();
+  });
+});
+
+$("keep-current-first").addEventListener("click", () => {
+  const name = $("first-name").value.trim() || t("first_run_default_name");
+  run(() => invoke("add_profile", { appId: CLAUDE_APP, name, colour: "blue", keepCurrent: true }));
+});
+
+$("routing-switch").addEventListener("click", () => {
+  run(() => invoke("set_link_handling", { on: !state.linksOn }));
+});
+$("login-switch").addEventListener("click", () => {
+  run(() => invoke("set_start_at_login", { on: !state.startAtLogin }));
+});
+$("see-versions").addEventListener("click", () => invoke("open_releases"));
+$("keep-current").addEventListener("change", renderAddFlow);
+$("folders").addEventListener("click", (event) => {
+  const kind = event.target.dataset.choose;
+  if (kind) { run(() => chooseFolder(kind)); }
+});
+$("back-up").addEventListener("click", () => run(backUp));
+$("start-over").addEventListener("click", () => run(startOver));
+$("dismiss-notice").addEventListener("click", () => { state.notice = null; renderNotice(); });
+$("run-health").addEventListener("click", () => run(runHealthCheck));
+$("language").addEventListener("change", () => {
+  run(() => invoke("set_language", { language: $("language").value || null }));
+});
+
+const IDLE_REFRESH_EVERY = 4;
+let ticks = 0;
+render();
+setInterval(() => {
+  ticks += 1;
+  const waitingForAnApp = state.opening.size > 0;
+  const userIsBusy = state.adding !== null || document.activeElement === $("language");
+  if (waitingForAnApp || (!userIsBusy && ticks % IDLE_REFRESH_EVERY === 0)) render();
+}, 1000);
+</script>
+</body>
+</html>
