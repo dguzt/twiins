@@ -1,0 +1,51 @@
+.flow { display: grid; grid-template-columns: minmax(0, 1fr) 48px minmax(0, 1.2fr) 48px minmax(0, 1fr); align-items: center; gap: 8px; margin-top: 40px; }
+.node { display: grid; gap: 10px; opacity: 0; transform: translateY(16px); transition: opacity .5s ease, transform .5s cubic-bezier(.2,.8,.3,1); }
+.node > .panel { min-height: 160px; }
+.node .label { margin: 0; text-align: center; font-weight: 600; }
+.node .label small { display: block; color: var(--muted); font-weight: 500; font-size: .9rem; }
+.arrow { height: 2px; background: linear-gradient(90deg, var(--violet), var(--rose)); transform: scaleX(0); transform-origin: left; transition: transform .45s ease; position: relative; }
+.arrow::after { content: ""; position: absolute; right: -2px; top: -5px; border: 6px solid transparent; border-left-color: var(--rose); border-right-width: 0; }
+.seen .node, .seen .arrow { opacity: 1; transform: none; }
+.seen > :nth-child(2) { transition-delay: .45s; }
+.seen > :nth-child(3) { transition-delay: .75s; }
+.seen > :nth-child(4) { transition-delay: 1.2s; }
+.seen > :nth-child(5) { transition-delay: 1.5s; }
+.note { margin: 28px auto 0; max-width: 42em; text-align: center; color: var(--muted); }
+.note b { color: var(--ink); }
+
+.menu { padding: 6px; display: grid; gap: 2px; font-size: .92rem; }
+.menu span { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 6px; }
+.menu i { width: 10px; height: 10px; border-radius: 50%; background: var(--c); }
+.menu .hot { background: var(--violet); color: #fff; }
+.menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 6px; }
+
+.launch { padding: 12px 14px; display: grid; gap: 8px; }
+.launch .path { display: flex; align-items: center; gap: 8px; font: 600 .85rem ui-monospace, "SF Mono", Menlo, monospace; }
+.launch .path .mini { flex: none; width: 22px; height: 22px; background: var(--icon) center / contain no-repeat; }
+.chip { display: grid; gap: 2px; padding: 8px 10px; border-radius: 10px; background: var(--code-bg); color: var(--code-ink); font: 500 .8rem/1.35 ui-monospace, "SF Mono", Menlo, monospace; word-break: break-all; }
+.chip small { font-family: "Figtree Variable", sans-serif; color: #aca6c8; font-size: .78rem; word-break: normal; }
+
+.window-mock { padding: 16px; display: grid; justify-items: center; gap: 10px; text-align: center; }
+.window-mock .app { position: relative; width: 64px; height: 64px; background: var(--icon) center / contain no-repeat; }
+.window-mock .app b { position: absolute; right: -5px; bottom: -5px; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--acme); color: #fff; font-size: .8rem; border: 3px solid var(--card); }
+.window-mock p { margin: 0; font-weight: 600; }
+.window-mock small { color: var(--keep); font-weight: 600; }
+
+.browser { display: grid; }
+.browser .url { margin: 10px 12px 0; padding: 5px 10px; border-radius: 8px; background: var(--glass); border: 1px solid var(--line); font: 500 .8rem ui-monospace, "SF Mono", Menlo, monospace; color: var(--muted); }
+.browser .page-body { padding: 16px; display: grid; justify-items: center; gap: 10px; }
+.browser .fake-button { padding: 8px 16px; border-radius: 999px; background: var(--ink); color: var(--bg); font-weight: 600; font-size: .9rem; }
+
+.chooser { padding: 16px; display: grid; gap: 10px; text-align: center; }
+.chooser p { margin: 0; font-weight: 700; }
+.chooser .choices { display: flex; justify-content: center; gap: 8px; }
+.chooser .choices span { display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 999px; border: 1px solid var(--line); font-weight: 600; font-size: .9rem; }
+.chooser .choices i { width: 10px; height: 10px; border-radius: 50%; background: var(--c); }
+.chooser .choices .picked { border-color: var(--acme); box-shadow: 0 0 0 3px color-mix(in srgb, var(--acme) 30%, transparent); }
+
+@media (max-width: 860px) {
+  .flow { grid-template-columns: 1fr; max-width: 420px; margin-inline: auto; }
+  .arrow { width: 2px; height: 32px; justify-self: center; transform: scaleY(0); transform-origin: top; background: linear-gradient(180deg, var(--violet), var(--rose)); }
+  .arrow::after { right: -5px; top: auto; bottom: -2px; border: 6px solid transparent; border-top-color: var(--rose); border-bottom-width: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .node, .arrow { transition: none; } }

@@ -1,0 +1,75 @@
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+.page section { padding-block: clamp(40px, 7vw, 80px); }
+.page section + section { border-top: 1px solid var(--line); }
+.page h1, .page h2 { margin: 0; text-align: center; font: 800 clamp(2rem, 5vw, 3.2rem)/1.05 "Bricolage Grotesque Variable", sans-serif; letter-spacing: -.03em; text-wrap: balance; }
+.page h2 { font-size: clamp(1.8rem, 4vw, 2.6rem); }
+.sub { margin: 12px auto 0; max-width: 34em; text-align: center; color: var(--muted); text-wrap: balance; }
+
+.scene { margin-top: 36px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 20px; align-items: start; }
+.panel { border: 1px solid var(--line); border-radius: 18px; background: var(--card); box-shadow: 0 24px 48px -28px rgba(27,21,54,.35); overflow: hidden; }
+.panel-head { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--line); font-size: .85rem; font-weight: 600; color: var(--muted); }
+.lights { display: flex; gap: 6px; margin-right: 6px; }
+.lights i { width: 10px; height: 10px; border-radius: 50%; background: #ff5f57; }
+.lights i:nth-child(2) { background: #febc2e; }
+.lights i:nth-child(3) { background: #28c840; }
+.side { display: grid; gap: 16px; }
+
+.profiles { padding: 12px; display: grid; gap: 8px; }
+.row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 12px; background: var(--glass); border: 1px solid var(--line); font-weight: 600; font-size: .95rem; }
+.avatar { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; color: #fff; font-size: .8rem; }
+.row small { margin-left: auto; color: var(--muted); font-weight: 500; }
+.form { padding: 10px; border-radius: 12px; border: 1px dashed var(--line); font-size: .9rem; display: grid; gap: 6px; }
+.form label { color: var(--muted); font-size: .8rem; }
+.field { padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line); min-height: 34px; font-weight: 600; }
+.caret::after { content: ""; display: inline-block; width: 2px; height: 1.05em; margin-left: 1px; vertical-align: -0.15em; background: currentColor; animation: blink 1s steps(1) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+
+.term { background: var(--code-bg); color: var(--code-ink); border-color: transparent; }
+.term .panel-head { color: #aca6c8; border-color: rgba(255,255,255,.08); }
+.term pre { margin: 0; padding: 12px 14px; font: 500 .9rem/1.5 ui-monospace, "SF Mono", Menlo, monospace; white-space: pre-wrap; min-height: 72px; }
+.term .dim { color: #aca6c8; }
+
+.mini-dock { display: flex; justify-content: center; gap: 14px; padding: 12px; }
+.dock-ic { position: relative; width: 52px; height: 52px; background: var(--icon) center / contain no-repeat; }
+.dock-ic b { position: absolute; right: -4px; bottom: -4px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--acme); color: #fff; font-size: .75rem; border: 2px solid var(--card); }
+.dock-ic + .dock-ic { transform: scale(.2); opacity: 0; transition: transform .5s cubic-bezier(.3,1.5,.5,1), opacity .3s; }
+.dock-ic.in + .dock-ic, .dock-ic + .dock-ic.in { transform: none; opacity: 1; }
+
+.tree { list-style: none; margin: 0; padding: 10px 8px 12px; font: 500 .92rem/1.35 ui-monospace, "SF Mono", Menlo, monospace; }
+.tree li { display: grid; grid-template-rows: 1fr; transition: grid-template-rows .45s ease, opacity .45s ease; }
+.tree li > div { overflow: hidden; display: flex; align-items: center; gap: 8px; min-height: 0; padding: 4px 8px 4px calc(8px + var(--depth) * 22px); border-radius: 8px; transition: background-color .6s ease; }
+.tree li[data-at]:not(.in) { grid-template-rows: 0fr; opacity: 0; }
+.tree li.fresh > div { background: var(--new); }
+.tree svg { flex: none; width: 18px; height: 18px; }
+.tree .folder { color: var(--accent-text); }
+.tree .file { color: var(--muted); }
+.tree .mini { flex: none; width: 18px; height: 18px; background: var(--icon) center / contain no-repeat; }
+.tree .tag { margin-left: auto; padding-left: 10px; font: 500 .78rem "Figtree Variable", sans-serif; color: var(--muted); white-space: nowrap; }
+.tree .new-tag { color: var(--acme); font-weight: 700; }
+.tree li.gone > div { opacity: .35; text-decoration: line-through; }
+.tree li.removed { grid-template-rows: 0fr; opacity: 0; }
+.tree .kept { display: none; color: var(--keep); font-weight: 700; }
+.tree li.keep .kept { display: inline; }
+.tree li.keep .tag:not(.kept) { display: none; }
+
+.md { margin: 0 12px 12px; border-radius: 12px; background: var(--code-bg); color: var(--code-ink); display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows .5s ease, opacity .4s ease; }
+.md.in { grid-template-rows: 1fr; opacity: 1; }
+.md > div { overflow: hidden; }
+.md .md-head { padding: 8px 12px; font: 600 .8rem "Figtree Variable", sans-serif; color: #aca6c8; border-bottom: 1px solid rgba(255,255,255,.08); }
+.md pre { margin: 0; padding: 10px 12px 12px; font: 500 .82rem/1.5 ui-monospace, "SF Mono", Menlo, monospace; white-space: pre-wrap; min-height: 15.5em; }
+
+.player { margin-top: 20px; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.caption { min-height: 1.6em; margin: 0; text-align: center; font: 700 clamp(1.1rem, 2.2vw, 1.4rem)/1.3 "Bricolage Grotesque Variable", sans-serif; text-wrap: balance; }
+.controls { display: flex; align-items: center; gap: 8px; }
+.controls button { border: 1px solid var(--line); background: var(--card); color: inherit; border-radius: 999px; font: 600 .85rem "Figtree Variable", sans-serif; cursor: pointer; }
+.controls .nav { width: 36px; height: 36px; display: grid; place-items: center; padding: 0; }
+.controls .nav svg { width: 16px; height: 16px; }
+.dots { display: flex; gap: 6px; }
+.dots button { width: 10px; height: 10px; padding: 0; border-radius: 50%; background: var(--line); border: 0; }
+.dots button[aria-current="step"] { background: var(--violet); width: 26px; border-radius: 999px; }
+.scene-tip { margin: 28px auto 0; max-width: 40em; text-align: center; color: var(--muted); font-size: .95rem; }
+.scene-tip code { font: 500 .88rem ui-monospace, "SF Mono", Menlo, monospace; }
+
+@media (max-width: 860px) { .scene { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }

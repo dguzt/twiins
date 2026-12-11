@@ -1,0 +1,196 @@
+---
+import Base from '../layouts/Base.astro';
+import Folder from '../components/Folder.astro';
+import File from '../components/File.astro';
+import Lights from '../components/Lights.astro';
+import Player from '../components/Player.astro';
+import { link } from '../links';
+import '../styles/scenes.css';
+import '../styles/flow.css';
+---
+<Base title="How Twiins works" description="Behind the scenes of Twiins: the folders it makes for each Claude account, how it opens each one, and how sign-in links reach the right window." page="how">
+  <div class="page">
+    <section class="wrap" aria-labelledby="make-title">
+      <h1 id="make-title">How Twiins works</h1>
+      <p class="sub">Watch what happens on your Mac when you add an account called Acme.</p>
+
+      <div class="scene" id="make">
+        <div class="side">
+          <div class="panel">
+            <div class="panel-head"><Lights />Twiins</div>
+            <div class="profiles">
+              <div class="row"><span class="avatar" style="background:var(--rose)">P</span>Personal<small>Open</small></div>
+              <div class="form" data-at="1" data-until="2">
+                <label>Name</label>
+                <div class="field"><span data-type="Acme" data-step="1"></span></div>
+              </div>
+              <div class="row" data-at="2"><span class="avatar" style="background:var(--acme)">A</span>Acme<small>New</small></div>
+            </div>
+          </div>
+          <div class="panel term" data-at="4">
+            <div class="panel-head"><Lights />Terminal</div>
+            <pre><span class="dim">$ </span><span data-type="claude-acme" data-step="4"></span>
+<span class="dim" data-at="4" data-delay="1200">Claude Code, signed in as Acme</span></pre>
+          </div>
+          <div class="panel" data-at="5">
+            <div class="panel-head">Dock</div>
+            <div class="mini-dock">
+              <span class="dock-ic" role="img" aria-label="Claude"></span>
+              <span class="dock-ic" data-at="5" role="img" aria-label="Claude for Acme"><b>A</b></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head"><Lights />Your home folder</div>
+          <ul class="tree" aria-label="Folders in your home folder">
+            <li style="--depth:0"><div><Folder />~</div></li>
+            <li style="--depth:1"><div><Folder />.claude<span class="tag">your usual account</span></div></li>
+            <li style="--depth:1" data-at="2"><div><Folder />.claude-acme<span class="tag new-tag">new</span></div></li>
+            <li style="--depth:2" data-at="3"><div><File />CLAUDE.md<span class="tag new-tag">new</span></div></li>
+            <li style="--depth:2" data-at="3"><div><Folder />projects<span class="tag">Acme&rsquo;s sessions</span></div></li>
+            <li style="--depth:1" data-at="4"><div><Folder />.local/bin</div></li>
+            <li style="--depth:2" data-at="4"><div><File />claude-acme<span class="tag new-tag">new command</span></div></li>
+            <li style="--depth:1"><div><Folder />Library/Application Support</div></li>
+            <li style="--depth:2"><div><Folder />Claude<span class="tag">your usual account</span></div></li>
+            <li style="--depth:2" data-at="2"><div><Folder />Claude-acme<span class="tag new-tag">new</span></div></li>
+            <li style="--depth:2" data-at="5"><div><Folder />Twiins/apps/acme</div></li>
+            <li style="--depth:3" data-at="5"><div><span class="mini" aria-hidden="true"></span>Claude.app<span class="tag new-tag">Dock copy</span></div></li>
+          </ul>
+          <div class="md" data-at="3">
+            <div>
+              <div class="md-head">~/.claude-acme/CLAUDE.md</div>
+              <pre><span data-type-template="md" data-step="3"></span></pre>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <template data-template="md">
+# Twiins profile: Acme
+
+This Claude account runs from its own folder: `~/.claude-acme`.
+Its sessions, history, skills, plugins and settings live there, not in `~/.claude`.
+
+- Past sessions: `~/.claude-acme/projects/`
+- Skills: `~/.claude-acme/skills/`
+- Do not read or write `~/.claude` or another `~/.claude-*` folder unless asked.
+  Those belong to other accounts.
+
+Created by Twiins. Removing Twiins leaves this folder as it is.
+      </template>
+
+      <Player for="make">
+        <li data-hold="2400">Your Mac before: Claude and its usual folders.</li>
+        <li data-hold="2400">You add an account called Acme.</li>
+        <li data-hold="3000">Twiins gives Acme two folders of its own, next to Claude&rsquo;s.</li>
+        <li data-hold="7600">Inside, a CLAUDE.md tells Claude where Acme&rsquo;s sessions are.</li>
+        <li data-hold="3200">A terminal command opens Claude Code as Acme.</li>
+        <li data-hold="3600">And a copy of Claude with Acme&rsquo;s letter, for the Dock.</li>
+      </Player>
+    </section>
+
+    <section class="wrap" aria-labelledby="open-title">
+      <h2 id="open-title">Opening an account</h2>
+      <p class="sub">Each account is the same Claude, pointed at its own folders.</p>
+
+      <div class="flow reveal">
+        <div class="node">
+          <div class="panel">
+            <div class="panel-head">Menu bar &rsaquo; Twiins</div>
+            <div class="menu">
+              <span style="--c:var(--rose)"><i></i>Personal</span>
+              <span class="hot" style="--c:var(--acme)"><i></i>Acme</span>
+              <hr>
+              <span>Profiles&hellip;</span>
+            </div>
+          </div>
+          <p class="label">You click Acme</p>
+        </div>
+        <span class="arrow" aria-hidden="true"></span>
+        <div class="node">
+          <div class="panel">
+            <div class="panel-head">Twiins opens</div>
+            <div class="launch">
+              <span class="path"><span class="mini" aria-hidden="true"></span>Twiins/apps/acme/Claude.app</span>
+              <span class="chip">--user-data-dir=~/Library/Application Support/Claude-acme<small>Acme&rsquo;s sign-in lives here</small></span>
+              <span class="chip">CLAUDE_CONFIG_DIR=~/.claude-acme<small>Acme&rsquo;s Claude Code sessions live here</small></span>
+            </div>
+          </div>
+          <p class="label">Its copy of Claude, with two folders<small>Claude&rsquo;s own options, nothing patched</small></p>
+        </div>
+        <span class="arrow" aria-hidden="true"></span>
+        <div class="node">
+          <div class="panel">
+            <div class="panel-head"><Lights />Claude</div>
+            <div class="window-mock">
+              <span class="app" role="img" aria-label="Claude with Acme's letter"><b>A</b></span>
+              <p>Acme</p>
+              <small>Signed in, next to Personal</small>
+            </div>
+          </div>
+          <p class="label">A window just for Acme</p>
+        </div>
+      </div>
+      <p class="note">Your usual account opens the Claude you installed, exactly as it is. <b>Only extra accounts use a copy</b>, so the Dock and Cmd-Tab can show their letter. When Claude updates, Twiins makes the copy again.</p>
+    </section>
+
+    <section class="wrap" aria-labelledby="links-title">
+      <h2 id="links-title">Sign-in links</h2>
+      <p class="sub">When you sign in from the browser, it sends a link back to Claude. Twiins makes sure it reaches the right window.</p>
+
+      <div class="flow reveal">
+        <div class="node">
+          <div class="panel browser">
+            <div class="panel-head"><Lights />Browser</div>
+            <span class="url">claude://login/&hellip;</span>
+            <div class="page-body">
+              <span class="fake-button">Open Claude</span>
+            </div>
+          </div>
+          <p class="label">You sign in on the web</p>
+        </div>
+        <span class="arrow" aria-hidden="true"></span>
+        <div class="node">
+          <div class="panel">
+            <div class="panel-head">Twiins</div>
+            <div class="chooser">
+              <p>Which account is this link for?</p>
+              <div class="choices">
+                <span style="--c:var(--rose)"><i></i>Personal</span>
+                <span class="picked" style="--c:var(--acme)"><i></i>Acme</span>
+              </div>
+            </div>
+          </div>
+          <p class="label">Twiins asks which account<small>Only when more than one is open</small></p>
+        </div>
+        <span class="arrow" aria-hidden="true"></span>
+        <div class="node">
+          <div class="panel">
+            <div class="panel-head"><Lights />Claude</div>
+            <div class="window-mock">
+              <span class="app" role="img" aria-label="Claude with Acme's letter"><b>A</b></span>
+              <p>Acme</p>
+              <small>Signed in</small>
+            </div>
+          </div>
+          <p class="label">The link reaches Acme</p>
+        </div>
+      </div>
+      <p class="note">This only happens if you switch on <b>Send sign-in links to the right profile</b>. Links are never saved. Switch it off and they go straight to Claude again.</p>
+    </section>
+
+    <section class="wrap closing-links">
+      <p class="note">Leaving? <a href={link('uninstall/')}>See how to uninstall Twiins</a> and what stays on your Mac.</p>
+    </section>
+  </div>
+</Base>
+
+<script>
+  import '../scripts/scenes.ts';
+</script>
+
+<style is:global>
+  .launch .path .mini, .tree .mini { background-image: var(--icon); }
+  .closing-links a { color: var(--accent-text); font-weight: 600; }
+</style>

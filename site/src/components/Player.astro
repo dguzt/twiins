@@ -1,0 +1,9 @@
+---
+interface Props { for: string }
+const { for: scene } = Astro.props;
+---
+<div class="player" data-for={scene}>
+  <ol hidden><slot /></ol>
+  <p class="caption" aria-live="polite"></p>
+  <div class="controls"></div>
+</div>
