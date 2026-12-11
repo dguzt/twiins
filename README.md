@@ -4,7 +4,15 @@ Run Claude desktop twice, each window with its own account, skills and plugins. 
 
 Status: early version for macOS, for Claude only. Windows is planned.
 
-## Use it
+Website: https://dguzt.github.io/twiins/
+
+## Install
+
+Download `Twiins.dmg` from the [latest release](https://github.com/dguzt/twiins/releases/latest), open it and drag Twiins to Applications. It runs on Apple silicon Macs with macOS 12 or later.
+
+This early version is not notarized by Apple, so the first time macOS says it cannot check it. Open System Settings › Privacy & Security and click "Open Anyway" next to Twiins.
+
+## Build it
 
 Build and start the menu bar app:
 
