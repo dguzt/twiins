@@ -2,7 +2,7 @@
 .page section + section { border-top: 1px solid var(--line); }
 .page h1, .page h2 { margin: 0; text-align: center; font: 800 clamp(2rem, 5vw, 3.2rem)/1.05 "Bricolage Grotesque Variable", sans-serif; letter-spacing: -.03em; text-wrap: balance; }
 .page h2 { font-size: clamp(1.8rem, 4vw, 2.6rem); }
-.sub { margin: 12px auto 0; max-width: 34em; text-align: center; color: var(--muted); text-wrap: balance; }
+.sub { margin: 14px auto 0; max-width: 34em; text-align: center; color: var(--muted); line-height: 1.65; letter-spacing: .01em; text-wrap: balance; }
 .note { margin: 28px auto 0; max-width: 42em; text-align: center; color: var(--muted); }
 .note b { color: var(--ink); }
 .note code { font: 500 .88rem ui-monospace, "SF Mono", Menlo, monospace; }
@@ -27,7 +27,7 @@
 .detail > [role="tabpanel"] { grid-area: 1 / 1; display: grid; align-content: start; gap: 12px; opacity: 0; visibility: hidden; transition: opacity .3s ease, visibility 0s .3s; }
 .detail > [role="tabpanel"].on { opacity: 1; visibility: visible; transition: opacity .3s ease; }
 .detail h3 { margin: 0; font: 700 1.4rem "Bricolage Grotesque Variable", sans-serif; }
-.detail p { margin: 0; color: var(--muted); }
+.detail p { margin: 0; color: var(--muted); line-height: 1.7; letter-spacing: .01em; }
 .detail p b { color: var(--ink); }
 .detail code { font: 600 .86rem ui-monospace, "SF Mono", Menlo, monospace; color: var(--ink); }
 .stepper-foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 16px; color: var(--muted); font-size: .92rem; }
@@ -41,7 +41,7 @@
 .tree .mini.twiins { background-image: var(--twiins-icon); }
 .tree .folder { color: var(--accent-text); }
 .tree .file { color: var(--muted); }
-.tree .tag { margin-left: auto; padding-left: 10px; font: 500 .78rem "Figtree Variable", sans-serif; color: var(--muted); white-space: nowrap; }
+.tree .tag { margin-left: auto; padding-left: 12px; font: 500 .8rem "Figtree Variable", sans-serif; letter-spacing: .02em; color: var(--muted); white-space: nowrap; }
 .tree li.future { opacity: .28; }
 .tree li.now { background: var(--new); }
 .tree li.now .tag { color: var(--acme); font-weight: 700; }

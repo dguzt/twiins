@@ -1,5 +1,6 @@
 ---
 import Base from '../layouts/Base.astro';
+import Folder from '../components/Folder.astro';
 import File from '../components/File.astro';
 import Lights from '../components/Lights.astro';
 import Stepper from '../components/Stepper.astro';
@@ -99,7 +100,7 @@ const note = NOTE.replace(/&/g, '&amp;').replace(/</g, '&lt;').split('\n').map((
 
     <section class="wrap" aria-labelledby="open-title">
       <h2 id="open-title">Opening an account</h2>
-      <p class="sub">Each account is the same Claude, pointed at its own folders.</p>
+      <p class="sub">Same Claude, its own folders.</p>
 
       <div class="flow reveal">
         <div class="node">
@@ -117,14 +118,13 @@ const note = NOTE.replace(/&/g, '&amp;').replace(/</g, '&lt;').split('\n').map((
         <span class="arrow" aria-hidden="true"></span>
         <div class="node">
           <div class="panel">
-            <div class="panel-head">Twiins opens</div>
-            <div class="launch">
-              <span class="path"><span class="mini" aria-hidden="true"></span>Twiins/apps/acme/Claude.app</span>
-              <span class="chip">--user-data-dir=~/Library/Application Support/Claude-acme<small>Acme&rsquo;s sign-in lives here</small></span>
-              <span class="chip">CLAUDE_CONFIG_DIR=~/.claude-acme<small>Acme&rsquo;s Claude Code sessions live here</small></span>
+            <div class="panel-head">Acme&rsquo;s Claude uses</div>
+            <div class="uses">
+              <span><Folder /><b>Claude-acme</b><small>sign-in</small></span>
+              <span><Folder /><b>.claude-acme</b><small>sessions</small></span>
             </div>
           </div>
-          <p class="label">Its copy of Claude, with two folders<small>Claude&rsquo;s own options, nothing patched</small></p>
+          <p class="label">Twiins opens it with Acme&rsquo;s folders</p>
         </div>
         <span class="arrow" aria-hidden="true"></span>
         <div class="node">
@@ -133,13 +133,13 @@ const note = NOTE.replace(/&/g, '&amp;').replace(/</g, '&lt;').split('\n').map((
             <div class="window-mock">
               <span class="app" role="img" aria-label="Claude with Acme's letter"><b>A</b></span>
               <p>Acme</p>
-              <small>Signed in, next to Personal</small>
+              <small>Signed in</small>
             </div>
           </div>
           <p class="label">A window just for Acme</p>
         </div>
       </div>
-      <p class="note">Your usual account opens the Claude you installed, exactly as it is. <b>Only extra accounts use a copy</b>, so the Dock and Cmd-Tab can show their letter. When Claude updates, Twiins makes the copy again.</p>
+      <p class="note">Your usual account opens your installed Claude, unchanged.</p>
     </section>
 
     <section class="wrap" aria-labelledby="links-title">
