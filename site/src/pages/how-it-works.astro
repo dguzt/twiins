@@ -144,7 +144,7 @@ const note = NOTE.replace(/&/g, '&amp;').replace(/</g, '&lt;').split('\n').map((
 
     <section class="wrap" aria-labelledby="links-title">
       <h2 id="links-title">Sign-in links</h2>
-      <p class="sub">When you sign in from the browser, it sends a link back to Claude. Twiins makes sure it reaches the right window.</p>
+      <p class="sub">Each sign-in reaches the right window.</p>
 
       <div class="flow reveal">
         <div class="node">
@@ -169,7 +169,7 @@ const note = NOTE.replace(/&/g, '&amp;').replace(/</g, '&lt;').split('\n').map((
               </div>
             </div>
           </div>
-          <p class="label">Twiins asks which account<small>Only when more than one is open</small></p>
+          <p class="label">Twiins asks which account</p>
         </div>
         <span class="arrow" aria-hidden="true"></span>
         <div class="node">
@@ -184,7 +184,7 @@ const note = NOTE.replace(/&/g, '&amp;').replace(/</g, '&lt;').split('\n').map((
           <p class="label">The link reaches Acme</p>
         </div>
       </div>
-      <p class="note">This only happens if you switch on <b>Send sign-in links to the right profile</b>. Links are never saved. Switch it off and they go straight to Claude again.</p>
+      <p class="note">Optional, off until you switch it on. Links are never saved.</p>
     </section>
 
     <section class="wrap closing-links">
