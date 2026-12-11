@@ -1,0 +1,24 @@
+---
+interface Props { label: string; steps: { name: string; optional?: boolean }[]; treeTitle: string }
+const { label, steps, treeTitle } = Astro.props;
+---
+<div class="stepper" data-stepper>
+  <div class="tabs" role="tablist" aria-label={label}>
+    {steps.map((step, i) => (
+      <button type="button" role="tab" aria-selected={String(i === 0)} tabindex={i === 0 ? 0 : -1}>
+        <span class="n">{i + 1}</span>{step.name}{step.optional && <span class="optional">(optional)</span>}
+      </button>
+    ))}
+  </div>
+  <div class="step-stage">
+    <div class="panel">
+      <div class="panel-head"><span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>{treeTitle}</div>
+      <slot name="tree" />
+    </div>
+    <div class="detail"><slot /></div>
+  </div>
+  <div class="stepper-foot">
+    <span data-count aria-live="polite">Step 1 of {steps.length}</span>
+    <span><button type="button" data-go="-1">&larr; Back</button> <button type="button" data-go="1">Next &rarr;</button></span>
+  </div>
+</div>

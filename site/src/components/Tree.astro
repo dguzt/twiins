@@ -1,0 +1,19 @@
+---
+import Folder from './Folder.astro';
+import File from './File.astro';
+
+export type Row = { depth: number; name: string; kind: 'folder' | 'file' | 'claude' | 'twiins'; tag?: string; at?: number; states?: string[] };
+interface Props { rows: Row[]; label: string }
+const { rows, label } = Astro.props;
+---
+<ul class="tree" aria-label={label}>
+  {rows.map((row) => (
+    <li style={`--depth:${row.depth}`} data-at={row.at} data-states={row.states?.join(';')}>
+      {row.kind === 'folder' && <Folder />}
+      {row.kind === 'file' && <File />}
+      {row.kind === 'claude' && <span class="mini" aria-hidden="true"></span>}
+      {row.kind === 'twiins' && <span class="mini twiins" aria-hidden="true"></span>}
+      {row.name}<span class="tag">{row.tag}</span>
+    </li>
+  ))}
+</ul>
