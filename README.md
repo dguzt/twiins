@@ -1,110 +1,58 @@
-# Twiins
+<p align="center"><img src="docs/icon.png" width="96" alt="Twiins icon"></p>
 
-Run Claude desktop twice, each window with its own account, skills and plugins. Twiins never changes your installed Claude. The account on Claude's usual folder opens it as is; every other account opens from its own local copy, with its name and a coloured letter on the icon, so the Dock and Cmd-Tab tell them apart. Each profile gets a separate data folder, and sign-in links go to the right window.
+<h1 align="center">Twiins</h1>
 
-Status: early version for macOS, for Claude only. Windows is planned.
+<p align="center"><b>Two Claudes, one Mac.</b><br>Keep your work and personal Claude accounts open side by side, each with its own chats, sessions and settings.</p>
 
-Website: https://dguzt.github.io/twiins/
+<p align="center">
+  <a href="https://github.com/dguzt/twiins/releases/latest"><img src="https://img.shields.io/github/v/release/dguzt/twiins?label=version" alt="Latest version"></a>
+  <img src="https://img.shields.io/badge/macOS-12%2B-black?logo=apple" alt="macOS 12 or later">
+  <img src="https://img.shields.io/badge/Apple%20silicon-arm64-555" alt="Apple silicon">
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/dguzt/twiins" alt="MIT licence"></a>
+</p>
 
-## Install
+<p align="center"><img src="docs/hero.png" width="720" alt="The Cmd-Tab switcher showing two Claude icons, one with a blue W for Work and one with an orange P for Personal."></p>
 
-Download `Twiins.dmg` from the [latest release](https://github.com/dguzt/twiins/releases/latest), open it and drag Twiins to Applications. It runs on Apple silicon Macs with macOS 12 or later.
+<p align="center">
+  <a href="https://github.com/dguzt/twiins/releases/latest/download/Twiins.dmg"><b>Download for Mac</b></a> ·
+  <a href="https://dguzt.github.io/twiins/">Website</a> ·
+  <a href="https://dguzt.github.io/twiins/how-it-works/">How it works</a>
+</p>
 
-This early version is not notarized by Apple, so the first time macOS says it cannot check it. Open System Settings › Privacy & Security and click "Open Anyway" next to Twiins.
+Free and open source. For Apple silicon Macs with macOS 12 or later. Windows is planned.
 
-## Build it
+## How to use it
 
-Build and start the menu bar app:
+1. **Install.** Open `Twiins.dmg` and drag Twiins to Applications.
+2. **Add an account.** Click the Twiins icon in the menu bar, choose "Profiles…", and give the new account a name and a colour.
+3. **Open it and sign in.** A new Claude window opens. Sign in with your other account.
 
-```bash
-./scripts/build-app.sh
-```
+Each extra account gets its own letter on the Claude icon, so the Dock and Cmd-Tab tell them apart.
 
-```bash
-open dist/Twiins.app
-```
+<p align="center"><img src="docs/screenshot.png" width="420" alt="The Twiins window with two Claude accounts, Work and Personal, both open."></p>
 
-The Twiins icon in the menu bar (two small i shapes) lists your profiles. Click one to open it, or to bring it to the front if it is already open. "Profiles…" opens a window to create and remove profiles.
+**First open:** this early version is not notarized by Apple, so macOS says it can't check it. Open System Settings › Privacy & Security and click "Open Anyway" next to Twiins.
 
-### Sign-in links
+## Is it safe?
 
-When you sign in to Claude in the browser, the browser hands a link back to Claude. With several Claude windows open, macOS gives that link to one of them, often the wrong one.
+- **Does Twiins see my password?** No. You sign in inside Claude, as always.
+- **Does it send anything anywhere?** No. It never goes online.
+- **Does it change Claude?** No. Your installed Claude stays as it is. Extra accounts open from a local copy.
+- **Can I lose my sessions?** Twiins never deletes an account's folders. Removing an account, or Twiins itself, leaves them on your Mac.
 
-Turn on "Send sign-in links to the right profile" in the menu and Twiins receives those links instead. With one profile open the link goes straight to it. With several open, Twiins asks which profile it is for. Turn the option off to put things back exactly as they were.
+See [what Twiins makes on your Mac](https://dguzt.github.io/twiins/how-it-works/) and [how to uninstall it](https://dguzt.github.io/twiins/uninstall/).
 
-### From the terminal
+## Good to know
 
-The same operations are available as a command-line tool at `target/release/twiins`:
-
-| Command | What it does |
-|---|---|
-| `twiins list` | Profiles and whether each is running |
-| `twiins adopt Work` | Keep the current install as a profile, in place |
-| `twiins add Personal --colour orange` | Create a profile with its own folders |
-| `twiins open personal` | Open, or bring to the front |
-| `twiins edit personal --name Home --colour green` | Rename a profile or change its colour |
-| `twiins health` | Check that every profile can open |
-| `twiins remove personal` | Remove from the list; its folders and sessions stay |
-| `twiins space` | Removed profiles whose folders are still on your Mac, with size and sessions |
-| `twiins restore personal` | Put a removed profile back, with its folders and sessions |
-| `twiins free personal` | Move a removed profile's folders to the Trash, after asking |
-| `twiins links claim` / `release` / `status` | Turn link routing on or off, or check it |
-
-## What a profile is
-
-A name, a colour, a data folder and a config folder. Profiles are listed in `~/Library/Application Support/Twiins/profiles.json`.
-
-A new profile called Acme gets two folders of its own, beside Claude's usual ones and outside Twiins:
-
-| Folder | What lives there |
-|---|---|
-| `~/Library/Application Support/Claude-acme` | Sign-in and the Code tab's list of sessions |
-| `~/.claude-acme` | Claude Code: sessions, history, skills, plugins and settings |
-
-`~/.claude-acme/CLAUDE.md` tells Claude that this account's sessions and skills are in that folder, not in `~/.claude`. Twiins writes it once and never replaces a `CLAUDE.md` that is already there. If a folder with that name exists, the profile becomes `acme-2`.
-
-A profile made from your current install, or pointed at folders you already have, uses them as they are. Twiins never moves them, never deletes them and never writes into them.
-
-Removing a profile only takes it off the list: its folders and sessions stay. Settings › Space lists removed profiles whose folders Twiins made, to restore them or to move them to the Trash after a warning. Twiins never deletes a folder outright, and folders you already had never appear there. Twiins' own folder, `~/Library/Application Support/Twiins`, keeps only things it can make again: the app copies, the certificate that signs them and the list of profiles.
-
-### A terminal command per profile
-
-Every profile with its own Claude Code folder gets a command in `~/.local/bin`, named after the profile: `claude-acme` opens Claude Code on `~/.claude-acme`, so the terminal and the profile's window share sessions and skills. Plain `claude` stays as it was. Twiins never overwrites a file it did not write there, and removes its command with the profile. Add `~/.local/bin` to your `PATH` if it is not already.
-
-### If you remove Twiins
-
-The profile folders stay, with every session. `claude-acme` keeps working. The app copies stop being remade after Claude updates, and sign-in links go back to Claude.
-
-## Languages
-
-Twiins ships in English, Spanish and Portuguese. It follows the system language until one is chosen in the profiles window. Every phrase lives in `locales/`, one file per language; a test fails if a language is missing a phrase.
-
-## Standards
-
-- The interface follows Nielsen's ten usability heuristics.
-- Code follows SOLID, KISS, DRY and Clean Code: one job per module, no app names in the core, no user-facing text outside `locales/`.
-- Text colours are contrast-checked in light and dark.
-
-## Layout
-
-| Path | Contents |
-|---|---|
-| `crates/core` | Recipes, profiles, launching, finding running copies, link routing decisions |
-| `crates/cli` | The `twiins` command-line tool |
-| `helper` | The Swift app that receives links and delivers each to one window |
-| `app` | The menu bar app (Tauri) and its profiles window |
-| `recipes` | How Twiins opens Claude: its folders, launch flags and session files |
-| `locales` | One file per language |
-
-## Known limits
-
-- Copies live in `~/Library/Application Support/Twiins/apps/` and are signed on your Mac only. After Claude updates, Twiins remakes a copy the next time that account opens, which takes a few seconds.
-- A copy cannot use passkeys, security keys or Microsoft sign-in, which need Anthropic's signature. Sign in with Google or email.
-- Open each account from Twiins. A copy opened straight from the Dock or Finder starts on Claude's usual folder, that is, the other account.
-- Close every profile before Claude installs an update.
-- The download is not signed, so macOS warns the first time it is opened outside this machine.
+- Sign in with Google or email. Passkeys, security keys and Microsoft sign-in don't work in the extra copies.
+- Open each account from Twiins, not straight from the Dock or Finder.
+- Close every account before Claude installs an update.
 - Using several Claude accounts is subject to Anthropic's terms.
 
-## Licence
+## Developers
 
-MIT
+Twiins is Rust, Tauri and a little Swift. To build it, use the command-line tool or contribute, see [CONTRIBUTING.md](CONTRIBUTING.md).
+
+---
+
+Not affiliated with Anthropic. Claude and its icon belong to them. MIT licence.

@@ -2,14 +2,86 @@
 
 Twiins supports Claude only for now. How it opens Claude lives in `recipes/claude.toml`.
 
-## Code
+## Build it
+
+```bash
+./scripts/build-app.sh      # dist/Twiins.app
+./scripts/build-dmg.sh      # dist/Twiins.dmg
+cargo test --workspace
+```
+
+```bash
+open dist/Twiins.app
+```
+
+The website lives in `site/` (Astro): `cd site && npm ci && npm run dev`.
+
+## Layout
+
+| Path | Contents |
+|---|---|
+| `crates/core` | Profiles, launching, finding running copies, link routing decisions |
+| `crates/cli` | The `twiins` command-line tool |
+| `app` | The menu bar app (Tauri) and its profiles window |
+| `helper` | The Swift app that receives sign-in links and delivers each to one window |
+| `recipes` | How Twiins opens Claude: its folders, launch flags and session files |
+| `locales` | One file per language: English, Spanish and Portuguese |
+| `site` | The website, deployed to GitHub Pages |
+
+## What a profile is
+
+A name, a colour, a data folder and a config folder. Profiles are listed in `~/Library/Application Support/Twiins/profiles.json`.
+
+A new profile called Acme gets two folders of its own, beside Claude's usual ones:
+
+| Folder | What lives there |
+|---|---|
+| `~/Library/Application Support/Claude-acme` | Sign-in and the Code tab's list of sessions |
+| `~/.claude-acme` | Claude Code: sessions, history, skills, plugins and settings |
+
+- `~/.claude-acme/CLAUDE.md` tells Claude where this account's sessions are. Twiins writes it once and never replaces one that exists. If a folder with that name exists, the profile becomes `acme-2`.
+- `~/.local/bin/claude-acme` opens Claude Code on `~/.claude-acme`. Plain `claude` stays as it was. Twiins never overwrites a file it did not write there.
+- A profile made from your current install, or from folders you already have, uses them as they are: never moved, deleted or written into.
+- Removing a profile only takes it off the list. Settings › Space can restore it or move its folders to the Trash after a warning. Twiins never deletes a folder outright.
+- Twiins' own folder, `~/Library/Application Support/Twiins`, keeps only what it can make again: the app copies, the certificate that signs them and the list of profiles.
+
+## Sign-in links
+
+With several Claude windows open, macOS gives a sign-in link to one of them, often the wrong one. With "Send sign-in links to the right profile" on, the helper receives `claude://` links. With one profile open the link goes straight to it; with several, Twiins asks which. Turning it off gives the links back to Claude.
+
+## Command line
+
+`target/release/twiins` does everything the app does:
+
+| Command | What it does |
+|---|---|
+| `twiins list` | Profiles and whether each is running |
+| `twiins adopt Work` | Keep the current install as a profile, in place |
+| `twiins add Personal --colour orange` | Create a profile with its own folders |
+| `twiins open personal` | Open, or bring to the front |
+| `twiins edit personal --name Home --colour green` | Rename a profile or change its colour |
+| `twiins health` | Check that every profile can open |
+| `twiins remove personal` | Remove from the list; its folders and sessions stay |
+| `twiins space` | Removed profiles whose folders are still on your Mac |
+| `twiins restore personal` | Put a removed profile back |
+| `twiins free personal` | Move a removed profile's folders to the Trash, after asking |
+| `twiins links claim` / `release` / `status` | Turn link routing on or off, or check it |
+
+## Rules for code
 
 - `cargo test --workspace` must pass.
 - Core logic lives in `crates/core` and talks to the Mac only through the `System` trait, so every behaviour can be tested without launching anything. Write the test first.
 - Every sentence a user can see lives in `locales/en.json`, `es.json` and `pt.json`. A test fails if the three files differ in keys or placeholders.
 - Errors shown to users are `UserError` codes with a message that says what happened and what to do next.
-- Twiins never modifies an installed app. It makes a local copy per extra profile under `apps/` and remakes it after updates; it never deletes a folder it did not create, and never logs the content of a link.
+- Twiins never modifies an installed app, never deletes a folder it did not create, and never logs the content of a link.
+- The interface follows Nielsen's usability heuristics, and text colours are contrast-checked in light and dark.
 - Comments only for constraints the code cannot show.
+
+## Known technical limits
+
+- Copies are signed on your Mac only. After Claude updates, Twiins remakes a copy the next time that account opens, which takes a few seconds.
+- A copy cannot use passkeys, security keys or Microsoft sign-in, which need Anthropic's signature.
+- A copy opened straight from the Dock or Finder starts on Claude's usual folder, that is, the other account.
 
 ## Reporting a problem
 
