@@ -5,6 +5,7 @@ use crate::recipe::Recipe;
 use crate::system::{InstalledApp, Process};
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -18,7 +19,15 @@ pub struct AppCopy {
     /// How Twiins builds copies; a copy recorded with another layout is remade.
     #[serde(default)]
     pub layout: u32,
+    /// What the copy starts with when opened from the Dock or Finder, without Twiins.
+    #[serde(default)]
+    pub launch_args: Vec<String>,
+    #[serde(default)]
+    pub launch_env: BTreeMap<String, String>,
 }
+
+/// The name of the script the copy starts with; it then runs the app's own executable.
+pub const LAUNCHER: &str = "twiins-launch";
 
 const LAYOUT: u32 = 2;
 const RECORD: &str = "copy.json";
@@ -34,6 +43,7 @@ pub fn wanted(root: &Path, profile: &Profile, recipe: &Recipe, source: &Installe
         return None;
     }
     let display_name = format!("{} {}", recipe.name, profile.name);
+    let (launch_args, launch_env) = crate::matching::launch_plan(profile, recipe);
     Some(AppCopy {
         app_path: folder(root, &profile.id).join(format!("{}.app", display_name.replace('/', "-"))),
         bundle_id: format!("dev.twiins.copy.{}.{}", recipe.id, profile.id),
@@ -42,6 +52,8 @@ pub fn wanted(root: &Path, profile: &Profile, recipe: &Recipe, source: &Installe
         display_name,
         source_version: source.version.clone(),
         layout: LAYOUT,
+        launch_args,
+        launch_env,
     })
 }
 
@@ -86,6 +98,17 @@ pub fn remove_unused(root: &Path, profile_ids: &[&str], processes: &[Process]) -
     Ok(())
 }
 
+fn shell_quoted(text: &str) -> String {
+    format!("'{}'", text.replace('\'', "'\\''"))
+}
+
+/// The script that opens the app's `executable` with the copy's account folders.
+pub fn launcher(copy: &AppCopy, executable: &str) -> String {
+    let exports: String = copy.launch_env.iter().map(|(name, value)| format!("export {name}={}\n", shell_quoted(value))).collect();
+    let args: String = copy.launch_args.iter().map(|arg| format!(" {}", shell_quoted(arg))).collect();
+    format!("#!/bin/sh\n{exports}exec \"${{0%/*}}/{executable}\"{args} \"$@\"\n")
+}
+
 pub fn as_app(copy: &AppCopy, source: &InstalledApp) -> InstalledApp {
     InstalledApp {
         bundle_id: copy.bundle_id.clone(),
@@ -94,5 +117,30 @@ pub fn as_app(copy: &AppCopy, source: &InstalledApp) -> InstalledApp {
         executable: copy.app_path.join("Contents/MacOS").join(source.executable.file_name().unwrap_or_default()),
         version: copy.source_version.clone(),
         electron: source.electron,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_launcher_starts_the_app_with_the_accounts_folders_and_passes_the_rest_on() {
+        let copy = AppCopy {
+            app_path: "/x/Claude acme.app".into(),
+            bundle_id: "dev.twiins.copy.claude.acme".into(),
+            display_name: "Claude acme".into(),
+            colour: "orange".into(),
+            letter: "A".into(),
+            source_version: None,
+            layout: LAYOUT,
+            launch_args: vec!["--user-data-dir=/Users/a/Library/Application Support/Claude-acme".into()],
+            launch_env: [("CLAUDE_CONFIG_DIR".to_string(), "/Users/a/.claude-it's".to_string())].into(),
+        };
+
+        assert_eq!(
+            launcher(&copy, "Claude"),
+            "#!/bin/sh\nexport CLAUDE_CONFIG_DIR='/Users/a/.claude-it'\\''s'\nexec \"${0%/*}/Claude\" '--user-data-dir=/Users/a/Library/Application Support/Claude-acme' \"$@\"\n"
+        );
     }
 }

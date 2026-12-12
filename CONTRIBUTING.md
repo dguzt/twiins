@@ -42,6 +42,7 @@ A new profile called Acme gets two folders of its own, beside Claude's usual one
 - `~/.claude-acme/CLAUDE.md` tells Claude where this account's sessions are. Twiins writes it once and never replaces one that exists. If a folder with that name exists, the profile becomes `acme-2`.
 - `~/.local/bin/claude-acme` opens Claude Code on `~/.claude-acme`. Plain `claude` stays as it was. Twiins never overwrites a file it did not write there.
 - A profile made from your current install, or from folders you already have, uses them as they are: never moved, deleted or written into.
+- A copy starts with `Contents/MacOS/twiins-launch`, a script that opens Claude's own executable with the profile's `--user-data-dir` and `CLAUDE_CONFIG_DIR`, so it opens on the right account from the Dock or Finder too.
 - Removing a profile only takes it off the list. Settings › Space can restore it or move its folders to the Trash after a warning. Twiins never deletes a folder outright.
 - Twiins' own folder, `~/Library/Application Support/Twiins`, keeps only what it can make again: the app copies, the certificate that signs them and the list of profiles.
 
@@ -81,7 +82,7 @@ With several Claude windows open, macOS gives a sign-in link to one of them, oft
 
 - Copies are signed on your Mac only. After Claude updates, Twiins remakes a copy the next time that account opens, which takes a few seconds.
 - A copy cannot use passkeys, security keys or Microsoft sign-in, which need Anthropic's signature.
-- A copy opened straight from the Dock or Finder starts on Claude's usual folder, that is, the other account.
+- A copy opened from the Dock or Finder runs the Claude version it was made from until Twiins remakes it, the next time that account opens from Twiins.
 
 ## Reporting a problem
 

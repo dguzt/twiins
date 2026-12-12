@@ -75,6 +75,15 @@ fn create_keychain(folder: &Path, keychain: &Path, password_file: &Path) -> Resu
 
 /// codesign only finds identities in the search list, so the keychain joins it for the signing and leaves right after.
 pub fn sign(app: &Path, folder: &Path) -> Result<()> {
+    sign_with(app, None, folder)
+}
+
+/// Signs a single executable under `identifier`, so it runs under the copy's name rather than the original's.
+pub fn sign_as(executable: &Path, identifier: &str, folder: &Path) -> Result<()> {
+    sign_with(executable, Some(identifier), folder)
+}
+
+fn sign_with(path: &Path, identifier: Option<&str>, folder: &Path) -> Result<()> {
     let (keychain, _) = ready_keychain(folder)?;
     let keychain_path = keychain.to_string_lossy().into_owned();
     let identity = first_identity_hash(&security(&["find-identity", "-p", "codesigning", &keychain_path])?)
@@ -85,7 +94,8 @@ pub fn sign(app: &Path, folder: &Path) -> Result<()> {
     security(&[&["list-keychains", "-d", "user", "-s"][..], &with_ours].concat())?;
     let signed = run(Command::new("/usr/bin/codesign")
         .args(["--force", "--keychain", &keychain_path, "--sign", &identity])
-        .arg(app));
+        .args(identifier.map(|id| ["--identifier", id]).into_iter().flatten())
+        .arg(path));
     let originals: Vec<&str> = original.iter().map(String::as_str).collect();
     security(&[&["list-keychains", "-d", "user", "-s"][..], &originals].concat())?;
     signed.map(|_| ())

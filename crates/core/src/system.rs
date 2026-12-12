@@ -140,10 +140,12 @@ impl System for MacOs {
             std::fs::create_dir_all(parent).with_context(|| format!("creating {}", parent.display()))?;
         }
         succeed(Command::new("/bin/cp").arg("-Rc").arg(&source.path).arg(&copy.app_path)).map_err(|_| failed())?;
-        let source_icon = rename_copy(&copy.app_path, copy).map_err(|_| failed())?;
+        let (source_icon, executable) = rename_copy(&copy.app_path, copy).map_err(|_| failed())?;
         let resources = copy.app_path.join("Contents/Resources");
         succeed(Command::new(icon_tool).arg(resources.join(source_icon)).arg(resources.join(COPY_ICON)).arg(&copy.colour).arg(&copy.letter))
             .map_err(|_| failed())?;
+        let binary = copy.app_path.join("Contents/MacOS").join(&executable);
+        crate::signing::sign_as(&binary, &copy.bundle_id, signing).map_err(|_| failed())?;
         crate::signing::sign(&copy.app_path, signing).map_err(|_| failed())?;
         let _ = Command::new(LSREGISTER).arg("-f").arg(&copy.app_path).output();
         Ok(())
@@ -204,12 +206,18 @@ fn succeed(command: &mut Command) -> Result<()> {
 }
 
 /// Gives the copy its own identity and returns the file name of the icon it inherited.
-fn rename_copy(app_path: &Path, copy: &AppCopy) -> Result<String> {
+/// Points the copy at a launcher that opens the app's own executable, returned with the original icon file.
+fn rename_copy(app_path: &Path, copy: &AppCopy) -> Result<(String, String)> {
     let info_path = app_path.join("Contents/Info.plist");
     let mut info = plist::Value::from_file(&info_path)?;
     let info_dict = info.as_dictionary_mut().context("Info.plist is not a dictionary")?;
     let icon = info_dict.get("CFBundleIconFile").and_then(|v| v.as_string()).context("the app names no icon file")?;
     let icon = if icon.ends_with(".icns") { icon.to_string() } else { format!("{icon}.icns") };
+    let executable = info_dict.get("CFBundleExecutable").and_then(|v| v.as_string()).context("the app names no executable")?.to_string();
+    let launcher = app_path.join("Contents/MacOS").join(crate::app_copy::LAUNCHER);
+    std::fs::write(&launcher, crate::app_copy::launcher(copy, &executable))?;
+    std::fs::set_permissions(&launcher, std::os::unix::fs::PermissionsExt::from_mode(0o755))?;
+    info_dict.insert("CFBundleExecutable".into(), crate::app_copy::LAUNCHER.into());
     for key in KEYS_A_COPY_DROPS {
         info_dict.remove(key);
     }
@@ -217,7 +225,7 @@ fn rename_copy(app_path: &Path, copy: &AppCopy) -> Result<String> {
     info_dict.insert("CFBundleDisplayName".into(), copy.display_name.clone().into());
     info_dict.insert("CFBundleIconFile".into(), COPY_ICON.into());
     info.to_file_xml(&info_path)?;
-    Ok(icon)
+    Ok((icon, executable))
 }
 
 fn icon_tool() -> Option<PathBuf> {
@@ -292,6 +300,8 @@ mod tests {
             letter: "C".into(),
             source_version: source.version.clone(),
             layout: 2,
+            launch_args: vec![format!("--user-data-dir={}", root.join("data").display())],
+            launch_env: [("CLAUDE_CONFIG_DIR".to_string(), root.join("config").to_string_lossy().into_owned())].into(),
         };
         let searched_before = Command::new("/usr/bin/security").args(["list-keychains", "-d", "user"]).output().unwrap().stdout;
 
@@ -300,6 +310,10 @@ mod tests {
         let requirement = Command::new("/usr/bin/codesign").args(["-d", "-r-"]).arg(&copy.app_path).output().unwrap();
         let requirement = String::from_utf8_lossy(&requirement.stdout);
         assert!(requirement.contains("identifier \"dev.twiins.copy.claude.check\" and certificate leaf = H\""), "{requirement}");
+        let launcher = std::fs::read_to_string(copy.app_path.join("Contents/MacOS").join(crate::app_copy::LAUNCHER)).unwrap();
+        assert!(launcher.contains("--user-data-dir=") && launcher.contains("CLAUDE_CONFIG_DIR="), "{launcher}");
+        let app_binary = Command::new("/usr/bin/codesign").args(["-d", "-r-"]).arg(copy.app_path.join("Contents/MacOS/Claude")).output().unwrap();
+        assert!(String::from_utf8_lossy(&app_binary.stdout).contains("dev.twiins.copy.claude.check"), "the app's binary runs under the copy's name");
         let helper = copy.app_path.join("Contents/Frameworks/Claude Helper.app");
         let helper_signer = Command::new("/usr/bin/codesign").args(["-dv"]).arg(&helper).output().unwrap();
         assert!(String::from_utf8_lossy(&helper_signer.stderr).contains("TeamIdentifier=Q6L2SF6YDW"), "helpers keep Anthropic's signature");

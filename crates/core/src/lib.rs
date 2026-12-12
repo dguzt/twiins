@@ -1190,6 +1190,39 @@ mod tests {
     }
 
     #[test]
+    fn a_copy_carries_its_accounts_folders_so_it_opens_right_from_the_dock() {
+        let system = FakeSystem::default();
+        let root = temp_root("copy-carries-folders");
+        let twiins = Twiins::with_root(&system, root.clone());
+        let personal = twiins.add_profile(new_profile("personal")).unwrap();
+
+        twiins.open("personal").unwrap();
+
+        let copy = &system.copies_made.borrow()[0];
+        assert_eq!(copy.launch_args, vec![format!("--user-data-dir={}", personal.data_dir.display())]);
+        assert_eq!(copy.launch_env["CLAUDE_CONFIG_DIR"], personal.config_dir.unwrap().to_string_lossy());
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_copy_made_before_it_carried_its_folders_is_remade() {
+        let system = FakeSystem::default();
+        let root = temp_root("copy-without-folders");
+        let twiins = Twiins::with_root(&system, root.clone());
+        twiins.add_profile(new_profile("personal")).unwrap();
+        twiins.open("personal").unwrap();
+        let record = root.join("apps/personal/copy.json");
+        let mut old: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&record).unwrap()).unwrap();
+        old.as_object_mut().unwrap().retain(|key, _| !key.starts_with("launch_"));
+        std::fs::write(&record, old.to_string()).unwrap();
+
+        twiins.open("personal").unwrap();
+
+        assert_eq!(system.copies_made.borrow().len(), 2);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn a_profile_on_the_apps_usual_folder_keeps_using_the_app() {
         let root = temp_root("usual-folder");
         let system = FakeSystem { home: Some(root.join("home")), ..Default::default() };

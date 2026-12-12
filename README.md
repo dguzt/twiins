@@ -27,7 +27,7 @@ Free and open source. For Apple silicon Macs with macOS 12 or later. Windows is 
 2. **Add an account.** Click the Twiins icon in the menu bar, choose "Profiles…", and give the new account a name and a colour.
 3. **Open it and sign in.** A new Claude window opens. Sign in with your other account.
 
-Each extra account gets its own letter on the Claude icon, so the Dock and Cmd-Tab tell them apart.
+Each extra account gets its own letter on the Claude icon, so the Dock and Cmd-Tab tell them apart. Keep it in the Dock if you like: it opens on its own account from there too.
 
 <p align="center"><img src="docs/screenshot.png" width="420" alt="The Twiins window with two Claude accounts, Work and Personal, both open."></p>
 
@@ -45,7 +45,6 @@ See [what Twiins makes on your Mac](https://dguzt.github.io/twiins/how-it-works/
 ## Good to know
 
 - Sign in with Google or email. Passkeys, security keys and Microsoft sign-in don't work in the extra copies.
-- Open each account from Twiins, not straight from the Dock or Finder.
 - Close every account before Claude installs an update.
 - Using several Claude accounts is subject to Anthropic's terms.
 
