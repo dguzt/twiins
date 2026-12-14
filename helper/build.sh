@@ -31,7 +31,7 @@ info = {
     "CFBundleExecutable": "twiins-link-helper",
     "CFBundlePackageType": "APPL",
     "CFBundleVersion": "1",
-    "CFBundleShortVersionString": "0.1.0",
+    "CFBundleShortVersionString": "0.1.1",
     "LSUIElement": True,
     "NSAppleEventsUsageDescription": "Twiins hands links to the app window you chose.",
     "CFBundleURLTypes": [{"CFBundleURLName": "Links routed by Twiins", "CFBundleURLSchemes": sorted(owners)}],
