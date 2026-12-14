@@ -15,8 +15,8 @@
 
 <p align="center">
   <a href="https://github.com/dguzt/twiins/releases/latest/download/Twiins.dmg"><b>Download for Mac</b></a> ·
-  <a href="https://dguzt.github.io/twiins/">Website</a> ·
-  <a href="https://dguzt.github.io/twiins/how-it-works/">How it works</a>
+  <a href="https://twiins.danielguzman.io/">Website</a> ·
+  <a href="https://twiins.danielguzman.io/how-it-works/">How it works</a>
 </p>
 
 Free and open source. For Apple silicon Macs with macOS 12 or later. Windows is planned.
@@ -40,7 +40,7 @@ Each extra account gets its own letter on the Claude icon, so the Dock and Cmd-T
 - **Does it change Claude?** No. Your installed Claude stays as it is. Extra accounts open from a local copy.
 - **Can I lose my sessions?** Twiins never deletes an account's folders. Removing an account, or Twiins itself, leaves them on your Mac.
 
-See [what Twiins makes on your Mac](https://dguzt.github.io/twiins/how-it-works/) and [how to uninstall it](https://dguzt.github.io/twiins/uninstall/).
+See [what Twiins makes on your Mac](https://twiins.danielguzman.io/how-it-works/) and [how to uninstall it](https://twiins.danielguzman.io/uninstall/).
 
 ## Good to know
 
