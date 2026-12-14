@@ -36,6 +36,9 @@ pub struct Isolation {
     /// Profiles off the app's usual folder open from a copy with their own name and icon.
     #[serde(default)]
     pub own_icon_copy: bool,
+    /// Keychain service whose saved items a copy must be allowed to read.
+    #[serde(default)]
+    pub keychain_service: Option<String>,
     #[serde(default)]
     pub reason: Option<String>,
 }

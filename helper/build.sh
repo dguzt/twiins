@@ -39,7 +39,7 @@ info = {
 (contents / "Info.plist").write_bytes(plistlib.dumps(info))
 PY
 
-swiftc -O "$here/main.swift" -o "$app/Contents/MacOS/twiins-link-helper"
+swiftc -O "$here/main.swift" "$here/keychain.swift" -o "$app/Contents/MacOS/twiins-link-helper"
 swiftc -O "$here/icon.swift" -o "$app/Contents/MacOS/twiins-icon-badge"
 cp "$repo/target/$profile/twiins" "$app/Contents/MacOS/twiins"
 codesign --force --deep -s - "$app"

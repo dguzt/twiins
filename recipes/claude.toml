@@ -6,6 +6,7 @@ framework = "electron"
 [isolation]
 strategy = "data-dir-flag"
 own_icon_copy = true
+keychain_service = "Claude Safe Storage"
 launch_args = ["--user-data-dir={data_dir}"]
 env = { CLAUDE_CONFIG_DIR = "{config_dir}" }
 default_data_dir = "~/Library/Application Support/Claude"

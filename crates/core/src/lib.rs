@@ -399,7 +399,17 @@ impl<S: System> Twiins<S> {
             Some(current) if keep_current => current,
             _ => {
                 app_copy::rebuild(&self.root, &profile.id, &wanted, || self.system.make_copy(&app, &wanted, &self.root.join("signing")))?;
-                wanted
+                let made = app_copy::as_app(&wanted, &app);
+                if let Some(service) = &recipe.isolation.keychain_service {
+                    let texts = self.texts()?;
+                    let prompt = system::KeychainPrompt {
+                        explanation: i18n::fill(&texts["keychain_share_explanation"], "app", &made.name),
+                        proceed: texts["keychain_share_continue"].clone(),
+                        cancel: texts["cancel"].clone(),
+                    };
+                    let _ = self.system.share_keychain_items(service, &made, &prompt);
+                }
+                return Ok(made);
             }
         };
         Ok(app_copy::as_app(&copy, &app))
@@ -865,6 +875,8 @@ mod tests {
         claude_version: Option<&'static str>,
         launched_apps: RefCell<Vec<PathBuf>>,
         copies_made: RefCell<Vec<AppCopy>>,
+        keychain_shares: RefCell<Vec<(String, PathBuf, String)>>,
+        keychain_refused: bool,
         home: Option<PathBuf>,
         trashed: RefCell<Vec<PathBuf>>,
     }
@@ -915,6 +927,13 @@ mod tests {
         fn make_copy(&self, _source: &InstalledApp, copy: &AppCopy, _signing: &Path) -> Result<()> {
             std::fs::create_dir_all(copy.app_path.join("Contents/MacOS"))?;
             self.copies_made.borrow_mut().push(copy.clone());
+            Ok(())
+        }
+        fn share_keychain_items(&self, service: &str, copy: &InstalledApp, prompt: &system::KeychainPrompt) -> Result<()> {
+            if self.keychain_refused {
+                return Err(UserError::new("error_keychain_refused").into());
+            }
+            self.keychain_shares.borrow_mut().push((service.into(), copy.path.clone(), prompt.explanation.clone()));
             Ok(())
         }
         fn preferred_language(&self) -> String {
@@ -1219,6 +1238,54 @@ mod tests {
         twiins.open("personal").unwrap();
 
         assert_eq!(system.copies_made.borrow().len(), 2);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_new_copy_asks_once_to_use_the_apps_saved_sign_in() {
+        let root = temp_root("keychain-share");
+        let system = FakeSystem::default();
+        let twiins = Twiins::with_root(&system, root.clone());
+        twiins.adopt("claude", "Work", "blue").unwrap();
+        twiins.add_profile(new_profile("Personal")).unwrap();
+
+        twiins.open("personal").unwrap();
+        twiins.open("personal").unwrap();
+        twiins.open("work").unwrap();
+
+        let shares = system.keychain_shares.borrow();
+        assert_eq!(shares.len(), 1);
+        let (service, app, explanation) = &shares[0];
+        assert_eq!(service, "Claude Safe Storage");
+        assert_eq!(app, &root.join(COPY_OF_PERSONAL));
+        assert!(explanation.contains("Claude Personal") && explanation.contains("Permitir siempre"), "{explanation}");
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_copy_remade_after_an_update_asks_again() {
+        let root = temp_root("keychain-remake");
+        let before = FakeSystem::default();
+        Twiins::with_root(&before, root.clone()).add_profile(new_profile("Personal")).unwrap();
+        Twiins::with_root(&before, root.clone()).open("personal").unwrap();
+
+        let updated = FakeSystem { claude_version: Some("2.0"), ..Default::default() };
+        Twiins::with_root(&updated, root.clone()).open("personal").unwrap();
+
+        assert_eq!(updated.keychain_shares.borrow().len(), 1);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_refused_keychain_request_still_opens_the_copy() {
+        let root = temp_root("keychain-refused");
+        let system = FakeSystem { keychain_refused: true, ..Default::default() };
+        let twiins = Twiins::with_root(&system, root.clone());
+        twiins.add_profile(new_profile("Personal")).unwrap();
+
+        twiins.open("personal").unwrap();
+
+        assert_eq!(*system.launched_apps.borrow(), vec![root.join(COPY_OF_PERSONAL)]);
         std::fs::remove_dir_all(root).unwrap();
     }
 
