@@ -1,6 +1,6 @@
 //! The menu bar item: one row per profile plus a few app-wide actions.
 use crate::actions::{self, twiins};
-use crate::{helper, window};
+use crate::{helper, update, window};
 use std::sync::Mutex;
 use std::time::Duration;
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
@@ -22,6 +22,7 @@ struct MenuContent {
     links_on: bool,
     texts: Texts,
     front_pid: Option<i32>,
+    update: Option<String>,
 }
 
 impl MenuContent {
@@ -31,6 +32,7 @@ impl MenuContent {
             links_on: helper::links_handled_by_twiins(app),
             texts: twiins().texts().unwrap_or_default(),
             front_pid: twiins().front_window_pid(),
+            update: update::available_version(app),
         }
     }
 
@@ -49,7 +51,7 @@ impl MenuContent {
             .iter()
             .map(|p| format!("{}|{}|{}|{}", p.profile.id, p.profile.name, p.profile.colour, p.pid.is_some()))
             .collect();
-        format!("{}#{}#{}#{:?}", rows.join(","), self.links_on, self.text("tray_quit"), self.front_profile_label())
+        format!("{}#{}#{}#{:?}#{:?}", rows.join(","), self.links_on, self.text("tray_quit"), self.front_profile_label(), self.update)
     }
 
     fn build(&self, app: &AppHandle) -> tauri::Result<Menu<Wry>> {
@@ -67,6 +69,10 @@ impl MenuContent {
         menu.append(&MenuItem::with_id(app, "manage", self.text("tray_profiles"), true, None::<&str>)?)?;
         menu.append(&CheckMenuItem::with_id(app, "links", self.text("routing_title"), true, self.links_on, None::<&str>)?)?;
         menu.append(&PredefinedMenuItem::separator(app)?)?;
+        if let Some(version) = &self.update {
+            let label = twiins_core::i18n::fill(self.text("tray_update"), "version", version);
+            menu.append(&MenuItem::with_id(app, "update", label, true, None::<&str>)?)?;
+        }
         menu.append(&MenuItem::with_id(app, "quit", self.text("tray_quit"), true, None::<&str>)?)?;
         Ok(menu)
     }
@@ -92,6 +98,7 @@ fn handle_click(app: &AppHandle, id: &str) {
     match id {
         "quit" => app.exit(0),
         "manage" => window::show_profiles(app),
+        "update" => update::install(app),
         "links" => {
             let turn_on = !helper::links_handled_by_twiins(app);
             let _ = actions::set_link_handling(app, turn_on);

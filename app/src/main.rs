@@ -7,13 +7,16 @@ mod icons;
 mod login;
 mod report;
 mod tray;
+mod update;
 mod window;
 
 use tauri::RunEvent;
 
 fn main() {
     let app = tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(tray::LastMenu::default())
+        .manage(update::Available::default())
         .invoke_handler(tauri::generate_handler![
             commands::overview,
             commands::add_profile,
@@ -46,6 +49,7 @@ fn main() {
                 window::show_profiles(app.handle());
             }
             tray::keep_fresh(app.handle().clone());
+            update::watch(app.handle().clone());
             Ok(())
         })
         .build(tauri::generate_context!())
