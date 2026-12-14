@@ -1,18 +1,38 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Twiins",
-  "version": "0.1.1",
   "identifier": "dev.twiins.desktop",
-  "build": { "frontendDist": "./ui" },
+  "build": {
+    "frontendDist": "./ui"
+  },
   "app": {
     "withGlobalTauri": true,
     "windows": [],
-    "security": { "csp": null }
+    "security": {
+      "csp": null
+    }
   },
   "bundle": {
     "active": true,
-    "targets": ["app"],
-    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns"],
-    "macOS": { "minimumSystemVersion": "12.0" }
+    "targets": [
+      "app"
+    ],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns"
+    ],
+    "macOS": {
+      "minimumSystemVersion": "12.0"
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEQ5RkFDOUVCOTM4ODUwNDIKUldSQ1VJaVQ2OG42Mldhd1FIOThpbVRhY2MrQ0JMTkVDZnN3ODdwYk9oNGQ4NXBabVhyMzI0Y3cK",
+      "endpoints": [
+        "https://github.com/dguzt/twiins/releases/latest/download/latest.json"
+      ]
+    }
   }
 }

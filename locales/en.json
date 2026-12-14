@@ -110,6 +110,7 @@
   "tray_open_suffix": "open",
   "tray_profiles": "Profiles…",
   "tray_quit": "Quit Twiins",
+  "tray_update": "Update to Twiins {version}",
   "undo": "Undo",
   "use_current": "Use my current {app}",
   "use_current_detail": "Keeps its sign-in and settings exactly where they are.",

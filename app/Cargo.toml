@@ -16,3 +16,4 @@ anyhow = "1"
 base64 = "0.22"
 plist = "1"
 twiins-core = { path = "../crates/core" }
+tauri-plugin-updater = "2"

@@ -20,8 +20,14 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Tag matches the version in Cargo.toml
+        run: test "$GITHUB_REF_NAME" = "v$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
       - run: cargo test --workspace
       - run: ./scripts/build-dmg.sh
-      - run: gh release create "$GITHUB_REF_NAME" dist/Twiins.dmg --title "Twiins $GITHUB_REF_NAME" --generate-notes
+      - run: ./scripts/build-update.sh
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
+      - run: gh release create "$GITHUB_REF_NAME" dist/Twiins.dmg dist/Twiins.app.tar.gz dist/latest.json --title "Twiins $GITHUB_REF_NAME" --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}

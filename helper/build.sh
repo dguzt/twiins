@@ -14,10 +14,11 @@ cargo_flags=()
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 
-python3 -I - "$repo/recipes" "$app/Contents" <<'PY'
+version="$(sed -n 's/^version = "\(.*\)"/\1/p' "$repo/Cargo.toml" | head -1)"
+python3 -I - "$repo/recipes" "$app/Contents" "$version" <<'PY'
 import json, pathlib, plistlib, sys, tomllib
 
-recipes_dir, contents = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
+recipes_dir, contents, version = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]), sys.argv[3]
 owners = {}
 for path in sorted(recipes_dir.glob("*.toml")):
     recipe = tomllib.loads(path.read_text())
@@ -31,7 +32,7 @@ info = {
     "CFBundleExecutable": "twiins-link-helper",
     "CFBundlePackageType": "APPL",
     "CFBundleVersion": "1",
-    "CFBundleShortVersionString": "0.1.1",
+    "CFBundleShortVersionString": version,
     "LSUIElement": True,
     "NSAppleEventsUsageDescription": "Twiins hands links to the app window you chose.",
     "CFBundleURLTypes": [{"CFBundleURLName": "Links routed by Twiins", "CFBundleURLSchemes": sorted(owners)}],
