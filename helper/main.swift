@@ -78,8 +78,10 @@ func runCommandLineMode(_ mode: String) -> Never {
             print("\(scheme): \(handledByTwiins ? "handled by Twiins" : "goes straight to the app")")
         }
         exit(0)
+    case "--share-keychain":
+        shareKeychain(Array(CommandLine.arguments.dropFirst(2)))
     default:
-        print("usage: twiins-link-helper [--register | --restore | --status]")
+        print("usage: twiins-link-helper [--register | --restore | --status | --share-keychain]")
         exit(2)
     }
 }

@@ -21,6 +21,14 @@ pub struct Process {
     pub command: String,
 }
 
+/// What the person reads before macOS asks for their password.
+#[derive(Debug, Clone, PartialEq)]
+pub struct KeychainPrompt {
+    pub explanation: String,
+    pub proceed: String,
+    pub cancel: String,
+}
+
 pub trait System {
     fn installed_apps(&self) -> Vec<InstalledApp>;
     fn processes(&self) -> Vec<Process>;
@@ -32,6 +40,8 @@ pub trait System {
     fn copy_folder(&self, from: &Path, to: &Path) -> Result<()>;
     /// Builds `copy.app_path` from `source`, leaving `source` untouched, signed with the identity kept in `signing`.
     fn make_copy(&self, source: &InstalledApp, copy: &AppCopy, signing: &Path) -> Result<()>;
+    /// Adds `copy` to the apps allowed to read the app's saved items under `service`, after showing `prompt`.
+    fn share_keychain_items(&self, service: &str, copy: &InstalledApp, prompt: &KeychainPrompt) -> Result<()>;
     fn trash(&self, path: &Path) -> Result<()>;
     /// The system's first preferred language, such as "es-419".
     fn preferred_language(&self) -> String;
@@ -135,7 +145,7 @@ impl System for MacOs {
 
     fn make_copy(&self, source: &InstalledApp, copy: &AppCopy, signing: &Path) -> Result<()> {
         let failed = || UserError::new("error_copy_failed").with("app", &source.name);
-        let icon_tool = icon_tool().ok_or_else(failed)?;
+        let icon_tool = helper_tool(ICON_TOOL).ok_or_else(failed)?;
         if let Some(parent) = copy.app_path.parent() {
             std::fs::create_dir_all(parent).with_context(|| format!("creating {}", parent.display()))?;
         }
@@ -148,6 +158,21 @@ impl System for MacOs {
         crate::signing::sign_as(&binary, &copy.bundle_id, signing).map_err(|_| failed())?;
         crate::signing::sign(&copy.app_path, signing).map_err(|_| failed())?;
         let _ = Command::new(LSREGISTER).arg("-f").arg(&copy.app_path).output();
+        Ok(())
+    }
+
+    fn share_keychain_items(&self, service: &str, copy: &InstalledApp, prompt: &KeychainPrompt) -> Result<()> {
+        let helper = helper_tool(LINK_HELPER).ok_or_else(|| UserError::new("error_helper_missing"))?;
+        let output = Command::new(helper)
+            .arg("--share-keychain")
+            .arg(service)
+            .arg(&copy.path)
+            .args([&prompt.explanation, &prompt.proceed, &prompt.cancel])
+            .output()
+            .context("could not run the link helper")?;
+        if !output.status.success() {
+            return Err(UserError::new("error_keychain_refused").with("app", &copy.name).into());
+        }
         Ok(())
     }
 
@@ -228,13 +253,15 @@ fn rename_copy(app_path: &Path, copy: &AppCopy) -> Result<(String, String)> {
     Ok((icon, executable))
 }
 
-fn icon_tool() -> Option<PathBuf> {
-    const NAME: &str = "twiins-icon-badge";
+const ICON_TOOL: &str = "twiins-icon-badge";
+const LINK_HELPER: &str = "twiins-link-helper";
+
+fn helper_tool(name: &str) -> Option<PathBuf> {
     const HELPER: &str = "Twiins Link Helper.app/Contents/MacOS";
     let own_folder = std::env::current_exe().ok().and_then(|exe| exe.parent().map(Path::to_path_buf));
-    let beside_me = own_folder.clone().map(|folder| folder.join(NAME));
-    let in_bundled_helper = own_folder.map(|folder| folder.join("../Resources").join(HELPER).join(NAME));
-    let development = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../helper/build").join(HELPER).join(NAME);
+    let beside_me = own_folder.clone().map(|folder| folder.join(name));
+    let in_bundled_helper = own_folder.map(|folder| folder.join("../Resources").join(HELPER).join(name));
+    let development = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../helper/build").join(HELPER).join(name);
     beside_me.into_iter().chain(in_bundled_helper).chain([development]).find(|path| path.is_file())
 }
 
