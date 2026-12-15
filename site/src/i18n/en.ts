@@ -57,7 +57,7 @@ export default {
       { q: 'Does it change Claude?', a: '<b>No.</b> Your Claude stays as it is. Each extra account opens a copy with its colour on the icon.' },
       { q: 'How can I be sure?', a: 'The code is open. Anyone can read it.' },
     ],
-    know: 'Sign-in links pass through Twiins only if you switch that on, and are never saved. This early version is not yet signed with Apple, so macOS asks before the first open. Not affiliated with Anthropic.',
+    know: 'Sign-in links pass through Twiins only if you switch that on, and are never saved. Not affiliated with Anthropic.',
     closing: 'Open your second Claude.',
     closingNote: 'Early version for Apple silicon Macs. Windows soon.',
   },

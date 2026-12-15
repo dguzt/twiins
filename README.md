@@ -31,8 +31,6 @@ Each extra account gets its own letter on the Claude icon, so the Dock and Cmd-T
 
 <p align="center"><img src="docs/screenshot.png" width="420" alt="The Twiins window with two Claude accounts, Work and Personal, both open."></p>
 
-**First open:** this early version is not notarized by Apple, so macOS says it can't check it. Open System Settings › Privacy & Security and click "Open Anyway" next to Twiins.
-
 ## Is it safe?
 
 - **Does Twiins see my password?** No. You sign in inside Claude, as always.
