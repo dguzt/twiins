@@ -3880,7 +3880,7 @@ checksum = "e421abadd41a4225275504ea4d6566923418b7f05506fbc9c0fe86ba7396114b"
 
 [[package]]
 name = "twiins-app"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -3895,7 +3895,7 @@ dependencies = [
 
 [[package]]
 name = "twiins-cli"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "anyhow",
  "clap",
@@ -3905,7 +3905,7 @@ dependencies = [
 
 [[package]]
 name = "twiins-core"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "anyhow",
  "core-foundation 0.10.1",
