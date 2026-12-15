@@ -1,14 +1,20 @@
 export default {
   base: {
     main: 'Main',
-    footer: 'Footer',
     language: 'Language',
     howItWorks: 'How it works',
     uninstall: 'Uninstall',
-    home: 'Home',
     releases: 'Releases',
     theme: 'Switch between dark and light theme',
-    license: 'Free and open source under the MIT license. Not affiliated with Anthropic; Claude and its icon belong to them.',
+    product: 'Product',
+    download: 'Download for Mac',
+    help: 'Help',
+    reportBug: 'Report a bug',
+    openSource: 'Open source',
+    licenseLink: 'MIT licence',
+    forAgents: 'For AI agents',
+    copyright: '© {year} Twiins. Free and open source.',
+    notAffiliated: 'Not affiliated with Anthropic. Claude and its icon belong to them.',
   },
   stepper: {
     optional: '(optional)',

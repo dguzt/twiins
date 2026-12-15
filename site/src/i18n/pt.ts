@@ -3,14 +3,20 @@ import type { Words } from '../i18n';
 const pt: Words = {
   base: {
     main: 'Principal',
-    footer: 'Rodapé',
     language: 'Idioma',
     howItWorks: 'Como funciona',
     uninstall: 'Desinstalar',
-    home: 'Início',
     releases: 'Versões',
     theme: 'Alternar entre tema escuro e claro',
-    license: 'Gratuito e de código aberto sob a licença MIT. Sem relação com a Anthropic; o Claude e seu ícone pertencem a ela.',
+    product: 'Produto',
+    download: 'Baixar para Mac',
+    help: 'Ajuda',
+    reportBug: 'Relatar um erro',
+    openSource: 'Código aberto',
+    licenseLink: 'Licença MIT',
+    forAgents: 'Para agentes de IA',
+    copyright: '© {year} Twiins. Gratuito e de código aberto.',
+    notAffiliated: 'Sem relação com a Anthropic. O Claude e seu ícone pertencem a ela.',
   },
   stepper: {
     optional: '(opcional)',

@@ -10,6 +10,7 @@ import shot2 from '../assets/shot-2.png';
 interface Props { lang: Lang }
 const { lang } = Astro.props;
 const t = words(lang).home;
+const shots = [shot0, shot1, shot2];
 const plain = (html: string) => html.replace(/<[^>]+>/g, '');
 const structured = [
   {
@@ -80,7 +81,10 @@ const structured = [
       </div>
       <ol class="scrolly-steps">
         {t.moves.map((move, i) => (
-          <li class:list={[{ 'is-on': i === 0 }]} data-step={i}><span class="num">{i + 1}</span><h3>{move.title}</h3><p>{move.text}</p></li>
+          <li class:list={[{ 'is-on': i === 0 }]} data-step={i}>
+            <figure class="shot step-shot"><span class="lights" aria-hidden="true"><i></i><i></i><i></i></span><Image alt={t.shots[i]} src={shots[i]} widths={[520, 1040]} sizes="92vw" /></figure>
+            <span class="num">{i + 1}</span><h3>{move.title}</h3><p>{move.text}</p>
+          </li>
         ))}
       </ol>
     </div>
@@ -128,18 +132,16 @@ twins.querySelectorAll('.ic').forEach((icon) => {
 </script>
 <script>
 const stepItems = Array.from(document.querySelectorAll('.scrolly-steps li'));
-const stepShots = Array.from(document.querySelectorAll('.shot img'));
+const stepShots = Array.from(document.querySelectorAll('.scrolly-stage .shot img'));
 const showStep = (index) => {
   stepItems.forEach((item, i) => item.classList.toggle('is-on', i === index));
   stepShots.forEach((shot, i) => shot.classList.toggle('is-on', i === index));
 };
-const stepStage = document.querySelector('.scrolly-stage');
-const stacked = matchMedia('(max-width: 860px)');
 const pickStep = () => {
-  const line = stacked.matches ? stepStage.getBoundingClientRect().bottom + 140 : innerHeight * 0.62;
+  const line = innerHeight * 0.62;
   const passed = stepItems.filter((item) => {
     const box = item.getBoundingClientRect();
-    return (stacked.matches ? box.top + 28 : box.top + box.height / 2) <= line;
+    return box.top + box.height / 2 <= line;
   }).length;
   showStep(Math.max(0, passed - 1));
 };
