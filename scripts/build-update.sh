@@ -10,7 +10,8 @@ archive="Twiins.app.tar.gz"
 download="https://github.com/dguzt/twiins/releases/download/v$version/$archive"
 
 [[ -d "$dist/Twiins.app" ]] || "$repo/scripts/build-app.sh"
-tar -czf "$dist/$archive" -C "$dist" Twiins.app
+# Without COPYFILE_DISABLE, tar adds ._ files that the updater unpacks into the app, breaking its signature.
+COPYFILE_DISABLE=1 tar -czf "$dist/$archive" -C "$dist" Twiins.app
 (cd "$repo/app" && npx --yes @tauri-apps/cli@2 signer sign "$dist/$archive" >/dev/null)
 
 python3 -I - "$version" "$download" "$dist/$archive.sig" "$dist/latest.json" <<'PY'
