@@ -29,7 +29,7 @@ document.querySelectorAll<HTMLElement>('[data-stepper]').forEach((root) => {
     });
     panels.forEach((panel, i) => panel.classList.toggle('on', i === index));
     paintTree(root, index + 1);
-    count.textContent = `Step ${index + 1} of ${tabs.length}`;
+    count.textContent = count.dataset.template!.replace('{n}', String(index + 1)).replace('{total}', String(tabs.length));
     back.disabled = index === 0;
     next.disabled = index === tabs.length - 1;
   };

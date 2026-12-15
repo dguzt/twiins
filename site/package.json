@@ -5,11 +5,15 @@
   "scripts": {
     "dev": "astro dev",
     "build": "astro build",
-    "preview": "astro preview"
+    "preview": "astro preview",
+    "check": "tsc --noEmit --strict --module esnext --moduleResolution bundler --target es2022 --types astro/client --skipLibCheck src/i18n.ts"
   },
   "dependencies": {
     "@fontsource-variable/bricolage-grotesque": "^5.3.1",
     "@fontsource-variable/figtree": "^5.3.1",
     "astro": "^7.5.0"
+  },
+  "devDependencies": {
+    "typescript": "^6.0.3"
   }
 }

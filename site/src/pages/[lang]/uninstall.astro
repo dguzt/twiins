@@ -1,0 +1,7 @@
+---
+import Uninstall from '../../views/Uninstall.astro';
+import { translatedPaths, type Lang } from '../../i18n';
+
+export const getStaticPaths = translatedPaths;
+---
+<Uninstall lang={Astro.params.lang as Lang} />
