@@ -1,7 +1,7 @@
 ---
 import { Image } from 'astro:assets';
 import Base from '../layouts/Base.astro';
-import { DOWNLOAD } from '../links';
+import { DOWNLOAD, GITHUB } from '../links';
 import { pageUrl, words, type Lang } from '../i18n';
 import shot0 from '../assets/shot-0.png';
 import shot1 from '../assets/shot-1.png';
@@ -10,8 +10,38 @@ import shot2 from '../assets/shot-2.png';
 interface Props { lang: Lang }
 const { lang } = Astro.props;
 const t = words(lang).home;
+const plain = (html: string) => html.replace(/<[^>]+>/g, '');
+const structured = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'SoftwareApplication',
+    name: 'Twiins',
+    description: t.description,
+    url: new URL(pageUrl(lang, 'home'), Astro.site).href,
+    downloadUrl: DOWNLOAD,
+    applicationCategory: 'UtilitiesApplication',
+    operatingSystem: 'macOS 12 or later',
+    processorRequirements: 'Apple silicon',
+    license: 'https://opensource.org/licenses/MIT',
+    isAccessibleForFree: true,
+    offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+    inLanguage: lang,
+    sameAs: [GITHUB],
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    inLanguage: lang,
+    mainEntity: t.chat.map((line) => ({
+      '@type': 'Question',
+      name: line.q,
+      acceptedAnswer: { '@type': 'Answer', text: plain(line.a) },
+    })),
+  },
+];
 ---
 <Base lang={lang} page="home" title={t.title} description={t.description}>
+  <script type="application/ld+json" set:html={JSON.stringify(structured)} />
   <section class="hero wrap">
     <canvas class="cell" style="--x:7;--y:26" data-angle="0.5" data-offset="0" aria-hidden="true"></canvas>
     <canvas class="cell" style="--x:93;--y:60" data-angle="1.2" data-offset="0.5" aria-hidden="true"></canvas>

@@ -1,0 +1,41 @@
+# Twiins
+
+> Twiins is a free, open-source macOS menu bar app that runs the Claude desktop app several times on one Mac, each copy signed in to a different Claude account (for example work and personal), open side by side with its own chats, Claude Code sessions and settings.
+
+- Platform: macOS 12 or later, Apple silicon. Windows is planned.
+- Price and licence: free, MIT licence, source on GitHub.
+- Not affiliated with Anthropic. Using several Claude accounts is subject to Anthropic's terms.
+
+## Use it
+
+1. Download Twiins.dmg, open it and drag Twiins to Applications. This early version is not notarized by Apple: on first open, go to System Settings › Privacy & Security and click "Open Anyway".
+2. Click the Twiins icon in the menu bar, choose "Profiles…", and add an account with a name and a colour.
+3. Open it: a new Claude window opens signed out. Sign in with the other account.
+
+Each extra account opens from its own copy of Claude with a letter on its icon, so the Dock and Cmd-Tab tell them apart. Twiins updates itself from GitHub releases.
+
+## What it touches
+
+- It never changes the installed Claude app and never sees passwords: sign-in happens inside Claude.
+- Per account it creates `~/.claude-<name>` (Claude Code sessions, skills, settings, plus a CLAUDE.md note), `~/Library/Application Support/Claude-<name>` (sign-in), a `claude-<name>` terminal command in `~/.local/bin`, and a Dock copy under `~/Library/Application Support/Twiins/apps`.
+- Optional: it can route `claude://` sign-in links to the right account. Links are never saved.
+- Its only network use is checking GitHub for new versions.
+- Removing an account or Twiins never deletes an account's folders; it moves them to the Trash only when the user asks.
+
+## Limits
+
+- Sign in with Google or email. Passkeys, security keys and Microsoft sign-in don't work in the extra copies.
+- Close every account before Claude installs an update.
+
+## Docs
+
+- [Home](https://twiins.danielguzman.io/): what Twiins is and the three steps to use it
+- [How it works](https://twiins.danielguzman.io/how-it-works/): the folders it makes, how it opens each account, how sign-in links are routed
+- [Uninstall](https://twiins.danielguzman.io/uninstall/): four steps to remove it and the folders to clean up
+- [Download](https://github.com/dguzt/twiins/releases/latest/download/Twiins.dmg): latest Twiins.dmg
+- [Source code](https://github.com/dguzt/twiins): Rust core and CLI, Tauri menu bar app, Swift link helper
+
+## Optional
+
+- [Releases](https://github.com/dguzt/twiins/releases): version history and changelog
+- [Español](https://twiins.danielguzman.io/es/) and [Português](https://twiins.danielguzman.io/pt/): the same site in Spanish and Portuguese
