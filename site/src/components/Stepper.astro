@@ -1,12 +1,15 @@
 ---
-interface Props { label: string; steps: { name: string; optional?: boolean }[]; treeTitle: string }
-const { label, steps, treeTitle } = Astro.props;
+import type { Words } from '../i18n';
+
+interface Props { label: string; steps: { name: string; optional?: boolean }[]; treeTitle: string; words: Words['stepper'] }
+const { label, steps, treeTitle, words } = Astro.props;
+const count = (n: number) => words.count.replace('{n}', String(n)).replace('{total}', String(steps.length));
 ---
 <div class="stepper" data-stepper>
   <div class="tabs" role="tablist" aria-label={label}>
     {steps.map((step, i) => (
       <button type="button" role="tab" aria-selected={String(i === 0)} tabindex={i === 0 ? 0 : -1}>
-        <span class="n">{i + 1}</span>{step.name}{step.optional && <span class="optional">(optional)</span>}
+        <span class="n">{i + 1}</span>{step.name}{step.optional && <span class="optional">{words.optional}</span>}
       </button>
     ))}
   </div>
@@ -18,7 +21,7 @@ const { label, steps, treeTitle } = Astro.props;
     <div class="detail"><slot /></div>
   </div>
   <div class="stepper-foot">
-    <span data-count aria-live="polite">Step 1 of {steps.length}</span>
-    <span><button type="button" data-go="-1">&larr; Back</button> <button type="button" data-go="1">Next &rarr;</button></span>
+    <span data-count data-template={words.count} aria-live="polite">{count(1)}</span>
+    <span><button type="button" data-go="-1" set:html={words.back} /> <button type="button" data-go="1" set:html={words.next} /></span>
   </div>
 </div>

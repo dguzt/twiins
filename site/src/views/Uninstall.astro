@@ -1,0 +1,156 @@
+---
+import Base from '../layouts/Base.astro';
+import Folder from '../components/Folder.astro';
+import File from '../components/File.astro';
+import Lights from '../components/Lights.astro';
+import Stepper from '../components/Stepper.astro';
+import Tree, { type Row } from '../components/Tree.astro';
+import twiinsIcon from '../assets/twiins-icon.png';
+import '../styles/steps.css';
+import { words, type Lang } from '../i18n';
+
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const all = words(lang);
+const t = all.uninstall;
+const state = t.states;
+
+const usual = ['|', '|', '|', `keep|${state.stays}`];
+const rows: Row[] = [
+  { depth: 0, name: 'Applications', kind: 'folder' },
+  { depth: 1, name: 'Claude.app', kind: 'claude', states: usual },
+  { depth: 1, name: 'Twiins.app', kind: 'twiins', states: [`|${state.installed}`, `|${state.installed}`, `now|${state.quitting}`, `gone now|${state.trashed}`] },
+  { depth: 0, name: '~', kind: 'folder' },
+  { depth: 1, name: '.claude', kind: 'folder', states: usual },
+  { depth: 1, name: '.claude-acme', kind: 'folder', states: ['|', `now trash|${state.trashIfChosen}`, '|', `keep|${state.staysWithSessions}`] },
+  { depth: 1, name: 'Library/Application Support/Claude-acme', kind: 'folder', states: ['|', `now trash|${state.trashIfChosen}`, '|', `keep|${state.stays}`] },
+  { depth: 1, name: 'Library/Application Support/Twiins', kind: 'folder', states: ['|', '|', '|', `keep|${state.staysDeletable}`] },
+];
+
+const leftovers = [
+  { path: '~/Library/Application Support/Twiins', what: t.clean.twiins, safe: true, effect: t.clean.safe },
+  { path: '~/.local/bin/claude-acme', what: t.clean.command, safe: true, effect: t.clean.safe },
+  { path: '~/Library/Application Support/Claude-acme', what: t.clean.signin, safe: false, effect: t.clean.signsOut },
+  { path: '~/.claude-acme', what: t.clean.sessions, safe: false, effect: t.clean.loses },
+];
+---
+<Base lang={lang} page="uninstall" title={t.title} description={t.description}>
+  <div class="page" style={`--twiins-icon: url(${twiinsIcon.src})`}>
+    <section class="wrap" aria-labelledby="uninstall-title">
+      <h1 id="uninstall-title">{t.heading}</h1>
+      <p class="sub">{t.sub}</p>
+
+      <Stepper label={t.stepperLabel} treeTitle={t.treeTitle} words={all.stepper} steps={t.steps.map((name, i) => ({ name, optional: i === 1 }))}>
+        <Tree slot="tree" label={t.treeLabel} rows={rows} />
+        <div role="tabpanel">
+          <h3>{t.off.title}</h3>
+          <p>{t.off.text}</p>
+          <div class="panel">
+            <div class="panel-head"><Lights /><Fragment set:html={t.off.panel} /></div>
+            <div class="switches">
+              <span>{t.off.links}<i class="switch" aria-hidden="true"></i></span>
+              <span>{t.off.login}<i class="switch" aria-hidden="true"></i></span>
+            </div>
+          </div>
+        </div>
+        <div role="tabpanel">
+          <h3>{t.space.title} <span class="opt">{t.space.optional}</span></h3>
+          <p set:html={t.space.text} />
+          <div class="panel">
+            <div class="panel-head"><Lights /><Fragment set:html={t.space.panel} /></div>
+            <div class="space">
+              <span class="acct"><i></i><b>Acme</b><small set:html={t.space.size} /></span>
+              <span class="buttons"><span>{t.space.restore}</span><span class="trash">{t.space.trash}</span></span>
+            </div>
+          </div>
+        </div>
+        <div role="tabpanel">
+          <h3>{t.quit.title}</h3>
+          <p set:html={t.quit.text} />
+          <div class="panel">
+            <div class="menubar"><span class="twiins-mark" aria-hidden="true"></span></div>
+            <div class="menu">
+              <span>Personal</span>
+              <span>Acme</span>
+              <hr>
+              <span set:html={t.quit.profiles} />
+              <span class="quit">{t.quit.quit}</span>
+            </div>
+          </div>
+        </div>
+        <div role="tabpanel">
+          <h3>{t.trash.title}</h3>
+          <p set:html={t.trash.text} />
+          <div class="panel">
+            <div class="panel-head"><Lights />{t.trash.panel}</div>
+            <div class="drag">
+              <span class="app-tile"><span class="app-icon twiins" aria-hidden="true"></span>Twiins</span>
+              <svg class="to" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+              <span class="bin" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></span>
+            </div>
+          </div>
+        </div>
+      </Stepper>
+      <p class="note" set:html={t.keeps} />
+    </section>
+
+    <section class="wrap" aria-labelledby="clean-title">
+      <h2 id="clean-title">{t.clean.title}</h2>
+      <p class="sub" set:html={t.clean.sub} />
+
+      <ul class="leftovers">
+        {leftovers.map((item) => (
+          <li class:list={['leftover', { careful: !item.safe }]}>
+            <span class="icon">{item.path.includes('/bin/') ? <File /> : <Folder />}</span>
+            <code>{item.path}</code>
+            <span class="what">{item.what}</span>
+            <span class="effect">{item.effect}</span>
+          </li>
+        ))}
+      </ul>
+      <p class="note" set:html={t.clean.note} />
+    </section>
+  </div>
+</Base>
+
+<script>
+  import '../scripts/stepper.ts';
+</script>
+
+<style is:global>
+  .opt { margin-left: 6px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); font: 600 .75rem "Figtree Variable", sans-serif; color: var(--muted); vertical-align: middle; }
+  .switches { display: grid; gap: 8px; padding: 14px; }
+  .switches span { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); font-weight: 600; font-size: .92rem; }
+  .switch { position: relative; flex: none; width: 40px; height: 24px; border-radius: 999px; background: var(--line); }
+  .switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; }
+  .space { display: grid; gap: 12px; padding: 16px; }
+  .space .acct { display: flex; align-items: center; gap: 10px; }
+  .space .acct i { width: 12px; height: 12px; border-radius: 50%; background: var(--acme); }
+  .space .acct small { margin-left: auto; color: var(--muted); }
+  .space .buttons { display: flex; justify-content: flex-end; gap: 8px; }
+  .space .buttons span { padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); font-weight: 600; font-size: .85rem; }
+  .space .buttons .trash { color: #fff; background: #d93b3b; border-color: transparent; }
+  .menubar { display: flex; justify-content: flex-end; padding: 6px 12px; border-bottom: 1px solid var(--line); }
+  .twiins-mark { width: 22px; height: 18px; background: var(--twiins-icon) center / contain no-repeat; }
+  .menu { display: grid; gap: 2px; padding: 6px; font-size: .92rem; width: min(220px, 100%); margin-left: auto; }
+  .menu span { padding: 5px 10px; border-radius: 6px; }
+  .menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 6px; }
+  .menu .quit { background: var(--violet); color: #fff; }
+  .drag { display: flex; align-items: center; justify-content: center; gap: 22px; padding: 24px 20px; }
+  .drag .to { width: 28px; height: 28px; color: var(--muted); }
+  .app-tile { display: grid; justify-items: center; gap: 6px; font-size: .82rem; font-weight: 600; }
+  .app-icon { width: 56px; height: 56px; background: center / contain no-repeat; }
+  .app-icon.twiins { background-image: var(--twiins-icon); }
+  .bin { display: grid; place-items: center; width: 60px; height: 60px; border-radius: 16px; border: 1px dashed var(--line); color: var(--muted); }
+  .bin svg { width: 30px; height: 30px; }
+  .leftovers { margin: 32px auto 0; padding: 0; list-style: none; display: grid; gap: 10px; max-width: 860px; }
+  .leftover { display: grid; grid-template-columns: 24px minmax(0, 1fr); column-gap: 12px; row-gap: 2px; padding: 14px 16px; border: 1px solid var(--line); border-left: 4px solid var(--keep); border-radius: 14px; background: var(--glass); }
+  .leftover.careful { border-left-color: var(--acme); }
+  .leftover .icon { grid-row: span 3; color: var(--accent-text); }
+  .leftover .icon svg { width: 22px; height: 22px; }
+  .leftover code { font: 600 .92rem ui-monospace, "SF Mono", Menlo, monospace; word-break: break-all; }
+  .leftover .what { color: var(--muted); }
+  .leftover .effect { font-weight: 600; color: var(--keep); }
+  .leftover.careful .effect { color: var(--acme); }
+  kbd { padding: 1px 6px; border-radius: 6px; border: 1px solid var(--line); font: 600 .85rem "Figtree Variable", sans-serif; }
+</style>

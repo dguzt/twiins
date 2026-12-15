@@ -36,7 +36,7 @@ Each extra account gets its own letter on the Claude icon, so the Dock and Cmd-T
 ## Is it safe?
 
 - **Does Twiins see my password?** No. You sign in inside Claude, as always.
-- **Does it send anything anywhere?** No. It never goes online.
+- **Does it send anything anywhere?** No. It only checks GitHub for new versions of Twiins.
 - **Does it change Claude?** No. Your installed Claude stays as it is. Extra accounts open from a local copy.
 - **Can I lose my sessions?** Twiins never deletes an account's folders. Removing an account, or Twiins itself, leaves them on your Mac.
 

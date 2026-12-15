@@ -1,0 +1,208 @@
+---
+import Base from '../layouts/Base.astro';
+import Folder from '../components/Folder.astro';
+import File from '../components/File.astro';
+import Lights from '../components/Lights.astro';
+import Stepper from '../components/Stepper.astro';
+import Tree, { type Row } from '../components/Tree.astro';
+import { pageUrl, words, type Lang } from '../i18n';
+import '../styles/steps.css';
+import '../styles/flow.css';
+
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const all = words(lang);
+const t = all.how;
+const tag = t.tags;
+
+const rows: Row[] = [
+  { depth: 0, name: '~', kind: 'folder' },
+  { depth: 1, name: '.claude', kind: 'folder', tag: tag.usual },
+  { depth: 1, name: '.claude-acme', kind: 'folder', tag: tag.code, at: 2 },
+  { depth: 2, name: 'CLAUDE.md', kind: 'file', tag: tag.note, at: 3 },
+  { depth: 2, name: 'projects', kind: 'folder', tag: tag.sessions, at: 2 },
+  { depth: 1, name: '.local/bin', kind: 'folder' },
+  { depth: 2, name: 'claude-acme', kind: 'file', tag: tag.command, at: 4 },
+  { depth: 1, name: 'Library/Application Support', kind: 'folder' },
+  { depth: 2, name: 'Claude', kind: 'folder', tag: tag.usual },
+  { depth: 2, name: 'Claude-acme', kind: 'folder', tag: tag.signin, at: 2 },
+  { depth: 2, name: 'Twiins/apps/acme/Claude.app', kind: 'claude', tag: tag.dock, at: 5 },
+];
+
+const NOTE = `# Twiins profile: Acme
+
+This Claude account runs from its own folder: \`~/.claude-acme\`.
+Its sessions, history, skills, plugins and settings live there, not in \`~/.claude\`.
+
+- Past sessions: \`~/.claude-acme/projects/\`
+- Skills: \`~/.claude-acme/skills/\`
+- Do not read or write \`~/.claude\` or another \`~/.claude-*\` folder unless asked.
+  Those belong to other accounts.
+
+Created by Twiins. Removing Twiins leaves this folder as it is.`;
+
+const note = NOTE.replace(/&/g, '&amp;').replace(/</g, '&lt;').split('\n').map((line) => {
+  const inline = line.replace(/`([^`]+)`/g, '<span class="md-code">`$1`</span>');
+  if (line.startsWith('#')) return `<span class="md-heading">${inline}</span>`;
+  if (line.startsWith('- ')) return `<span class="md-bullet">-</span>${inline.slice(1)}`;
+  return inline;
+}).join('\n');
+---
+<Base lang={lang} page="how" title={t.title} description={t.description}>
+  <div class="page">
+    <section class="wrap" aria-labelledby="make-title">
+      <h1 id="make-title">{t.heading}</h1>
+      <p class="sub">{t.sub}</p>
+
+      <Stepper label={t.stepperLabel} treeTitle={t.treeTitle} words={all.stepper} steps={t.steps.map((name) => ({ name }))}>
+        <Tree slot="tree" label={t.treeLabel} rows={rows} />
+        <div role="tabpanel">
+          <h3>{t.add.title}</h3>
+          <p>{t.add.text}</p>
+          <div class="panel">
+            <div class="panel-head"><Lights />{t.add.panel}</div>
+            <div class="form-mock">
+              <label>{t.add.name}</label>
+              <div class="field">Acme</div>
+              <div class="swatches" aria-hidden="true"><i style="--c:#3b82f6"></i><i class="sel" style="--c:var(--acme)"></i><i style="--c:#22c55e"></i><i style="--c:var(--rose)"></i></div>
+            </div>
+          </div>
+        </div>
+        <div role="tabpanel">
+          <h3>{t.folders.title}</h3>
+          <p set:html={t.folders.text} />
+          <p set:html={t.folders.next} />
+        </div>
+        <div role="tabpanel">
+          <h3>{t.note.title}</h3>
+          <p set:html={t.note.text} />
+          <div class="panel md">
+            <div class="panel-head"><File />~/.claude-acme/CLAUDE.md<span class="md-badge">{t.note.badge}</span></div>
+            <pre set:html={note}></pre>
+          </div>
+        </div>
+        <div role="tabpanel">
+          <h3>{t.command.title}</h3>
+          <p set:html={t.command.text} />
+          <div class="panel term">
+            <div class="panel-head"><Lights />Terminal</div>
+            <pre><span class="dim">$ </span>claude-acme
+<span class="dim">{t.command.output}</span></pre>
+          </div>
+        </div>
+        <div role="tabpanel">
+          <h3>{t.dock.title}</h3>
+          <p>{t.dock.text}</p>
+          <div class="panel">
+            <div class="panel-head">Dock</div>
+            <div class="mini-dock">
+              <span class="dock-ic" role="img" aria-label="Claude"></span>
+              <span class="dock-ic" role="img" aria-label={t.dock.acmeLabel}><b>A</b></span>
+            </div>
+          </div>
+        </div>
+      </Stepper>
+    </section>
+
+    <section class="wrap" aria-labelledby="open-title">
+      <h2 id="open-title">{t.open.title}</h2>
+      <p class="sub">{t.open.sub}</p>
+
+      <div class="flow reveal">
+        <div class="node">
+          <div class="panel">
+            <div class="panel-head" set:html={t.open.menu} />
+            <div class="menu">
+              <span style="--c:var(--rose)"><i></i>Personal</span>
+              <span class="hot" style="--c:var(--acme)"><i></i>Acme</span>
+              <hr>
+              <span set:html={t.open.profiles} />
+            </div>
+          </div>
+          <p class="label">{t.open.click}</p>
+        </div>
+        <span class="arrow" aria-hidden="true"></span>
+        <div class="node">
+          <div class="panel">
+            <div class="panel-head" set:html={t.open.uses} />
+            <div class="uses">
+              <span><Folder /><b>Claude-acme</b><small>{t.open.signin}</small></span>
+              <span><Folder /><b>.claude-acme</b><small>{t.open.sessions}</small></span>
+            </div>
+          </div>
+          <p class="label" set:html={t.open.opens} />
+        </div>
+        <span class="arrow" aria-hidden="true"></span>
+        <div class="node">
+          <div class="panel">
+            <div class="panel-head"><Lights />Claude</div>
+            <div class="window-mock">
+              <span class="app" role="img" aria-label={t.appLabel}><b>A</b></span>
+              <p>Acme</p>
+              <small>{t.signedIn}</small>
+            </div>
+          </div>
+          <p class="label">{t.open.window}</p>
+        </div>
+      </div>
+      <p class="note">{t.open.note}</p>
+    </section>
+
+    <section class="wrap" aria-labelledby="links-title">
+      <h2 id="links-title">{t.links.title}</h2>
+      <p class="sub">{t.links.sub}</p>
+
+      <div class="flow reveal">
+        <div class="node">
+          <div class="panel browser">
+            <div class="panel-head"><Lights />{t.links.browser}</div>
+            <span class="url">claude://login/&hellip;</span>
+            <div class="page-body">
+              <span class="fake-button">{t.links.openClaude}</span>
+            </div>
+          </div>
+          <p class="label">{t.links.web}</p>
+        </div>
+        <span class="arrow" aria-hidden="true"></span>
+        <div class="node">
+          <div class="panel">
+            <div class="panel-head">Twiins</div>
+            <div class="chooser">
+              <p>{t.links.which}</p>
+              <div class="choices">
+                <span style="--c:var(--rose)"><i></i>Personal</span>
+                <span class="picked" style="--c:var(--acme)"><i></i>Acme</span>
+              </div>
+            </div>
+          </div>
+          <p class="label">{t.links.asks}</p>
+        </div>
+        <span class="arrow" aria-hidden="true"></span>
+        <div class="node">
+          <div class="panel">
+            <div class="panel-head"><Lights />Claude</div>
+            <div class="window-mock">
+              <span class="app" role="img" aria-label={t.appLabel}><b>A</b></span>
+              <p>Acme</p>
+              <small>{t.signedIn}</small>
+            </div>
+          </div>
+          <p class="label">{t.links.reaches}</p>
+        </div>
+      </div>
+      <p class="note">{t.links.note}</p>
+    </section>
+
+    <section class="wrap closing-links">
+      <p class="note" set:html={t.leaving.replace('{uninstall}', pageUrl(lang, 'uninstall'))} />
+    </section>
+  </div>
+</Base>
+
+<script>
+  import '../scripts/stepper.ts';
+</script>
+
+<style is:global>
+  .closing-links a { color: var(--accent-text); font-weight: 600; }
+</style>

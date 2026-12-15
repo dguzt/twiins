@@ -1,0 +1,7 @@
+---
+import HowItWorks from '../../views/HowItWorks.astro';
+import { translatedPaths, type Lang } from '../../i18n';
+
+export const getStaticPaths = translatedPaths;
+---
+<HowItWorks lang={Astro.params.lang as Lang} />
