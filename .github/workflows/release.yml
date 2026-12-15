@@ -10,7 +10,23 @@ permissions:
 jobs:
   dmg:
     runs-on: macos-latest
+    env:
+      SIGNING_KEYCHAIN: ${{ github.workspace }}/../release-signing.keychain-db
+      APPLE_API_KEY_PATH: ${{ github.workspace }}/../apple-api-key.p8
     steps:
+      - name: Every signing secret is set
+        run: |
+          for name in APPLE_CERTIFICATE_P12 APPLE_CERTIFICATE_PASSWORD APPLE_API_KEY_P8 APPLE_API_KEY_ID APPLE_API_ISSUER_ID TAURI_SIGNING_PRIVATE_KEY; do
+            [[ -n "${!name}" ]] || { echo "::error::The $name secret is missing"; missing=1; }
+          done
+          [[ -z "${missing:-}" ]]
+        env:
+          APPLE_CERTIFICATE_P12: ${{ secrets.APPLE_CERTIFICATE_P12 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
@@ -23,11 +39,45 @@ jobs:
       - name: Tag matches the version in Cargo.toml
         run: test "$GITHUB_REF_NAME" = "v$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
       - run: cargo test --workspace
-      - run: ./scripts/build-dmg.sh
+      - run: ./scripts/build-app.sh
+      - name: Put the certificate in a temporary keychain
+        run: |
+          password="$(openssl rand -hex 24)"
+          certificate="$RUNNER_TEMP/certificate.p12"
+          trap 'rm -f "$certificate"' EXIT
+          (umask 077; printf '%s' "$APPLE_CERTIFICATE_P12" | base64 --decode > "$certificate"; printf '%s' "$APPLE_API_KEY_P8" > "$APPLE_API_KEY_PATH")
+          security create-keychain -p "$password" "$SIGNING_KEYCHAIN"
+          security set-keychain-settings -lut 7200 "$SIGNING_KEYCHAIN"
+          security unlock-keychain -p "$password" "$SIGNING_KEYCHAIN"
+          security import "$certificate" -k "$SIGNING_KEYCHAIN" -f pkcs12 -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$SIGNING_KEYCHAIN" > /dev/null
+          security list-keychains -d user -s "$SIGNING_KEYCHAIN" login.keychain-db
+          identity="$(security find-identity -v -p codesigning "$SIGNING_KEYCHAIN" | awk '/"Developer ID Application: / { print $2; exit }')"
+          [[ -n "$identity" ]] || { echo "::error::APPLE_CERTIFICATE_P12 holds no valid Developer ID Application certificate"; exit 1; }
+          echo "TWIINS_SIGNING_IDENTITY=$identity" >> "$GITHUB_ENV"
+        env:
+          APPLE_CERTIFICATE_P12: ${{ secrets.APPLE_CERTIFICATE_P12 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+      - name: Sign, notarize and staple the app and the disk image
+        run: |
+          ./scripts/sign-app.sh
+          ./scripts/notarize.sh dist/Twiins.app
+          ./scripts/build-dmg.sh
+          ./scripts/notarize.sh dist/Twiins.dmg
+        env:
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+      - name: Delete the temporary keychain
+        if: always()
+        run: |
+          rm -f "$APPLE_API_KEY_PATH"
+          [[ ! -f "$SIGNING_KEYCHAIN" ]] || security delete-keychain "$SIGNING_KEYCHAIN"
       - run: ./scripts/build-update.sh
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
+      - run: ./scripts/verify-release.sh
       - run: gh release create "$GITHUB_REF_NAME" dist/Twiins.dmg dist/Twiins.app.tar.gz dist/latest.json --title "Twiins $GITHUB_REF_NAME" --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}

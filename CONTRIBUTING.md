@@ -14,6 +14,22 @@ cargo test --workspace
 open dist/Twiins.app
 ```
 
+Local builds are signed ad hoc, with the same hardened runtime as a release. To sign with your own Developer ID, set `TWIINS_SIGNING_IDENTITY` to the name of the certificate.
+
+## Release
+
+Pushing a `v*` tag that matches the version in `Cargo.toml` builds, signs, notarizes and publishes. The release stops if a secret is missing or Apple does not accept the app.
+
+| Secret | Contents |
+|---|---|
+| `APPLE_CERTIFICATE_P12` | The Developer ID Application certificate and its key, as a base64 `.p12` |
+| `APPLE_CERTIFICATE_PASSWORD` | The password of that `.p12` |
+| `APPLE_API_KEY_P8` | An App Store Connect team key with the Developer role |
+| `APPLE_API_KEY_ID`, `APPLE_API_ISSUER_ID` | The identifiers of that key |
+| `TAURI_SIGNING_PRIVATE_KEY` | The key that signs in-app updates |
+
+`./scripts/verify-release.sh <folder>` checks a downloaded `Twiins.dmg` and `Twiins.app.tar.gz`.
+
 The website lives in `site/` (Astro): `cd site && npm ci && npm run dev`.
 
 ## Layout
