@@ -1,10 +1,13 @@
 {
   "name": "twiins-site",
+  "main": "./worker/index.ts",
   "compatibility_date": "2026-12-01",
   "assets": {
     "directory": "./dist",
-    "html_handling": "auto-trailing-slash"
+    "html_handling": "auto-trailing-slash",
+    "run_worker_first": ["/download"]
   },
+  "analytics_engine_datasets": [{ "binding": "DOWNLOADS", "dataset": "twiins_downloads" }],
   "routes": [{ "pattern": "twiins.danielguzman.io", "custom_domain": true }],
   "observability": { "enabled": true }
 }

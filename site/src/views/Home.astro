@@ -1,7 +1,7 @@
 ---
 import { Image } from 'astro:assets';
 import Base from '../layouts/Base.astro';
-import { DOWNLOAD, GITHUB } from '../links';
+import { DOWNLOAD, GITHUB, downloadLink } from '../links';
 import { pageUrl, words, type Lang } from '../i18n';
 import shot0 from '../assets/shot-0.png';
 import shot1 from '../assets/shot-1.png';
@@ -60,7 +60,7 @@ const structured = [
         </div>
       </div>
       <p class="switch-name" aria-live="polite" set:html={t.work} />
-      <a class="button" href={DOWNLOAD}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>{t.download}</a>
+      <a class="button" href={downloadLink('hero', lang)} rel="nofollow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>{t.download}</a>
       <p class="fine" set:html={t.fine} />
     </div>
   </section>
@@ -114,7 +114,7 @@ const structured = [
     <canvas class="cell" style="--x:92;--y:45" data-angle="2.6" data-offset="0.65" aria-hidden="true"></canvas>
     <svg viewBox="0 0 28 28" aria-hidden="true"><circle cx="8.5" cy="5" r="3.5" fill="#5846e8"/><rect x="5" y="11" width="7" height="15" rx="3.5" fill="#5846e8"/><circle cx="19.5" cy="5" r="3.5" fill="#f0447c"/><rect x="16" y="11" width="7" height="15" rx="3.5" fill="#f0447c"/></svg>
     <h2>{t.closing}</h2>
-    <a class="button" href={DOWNLOAD}>{t.download}</a>
+    <a class="button" href={downloadLink('closing', lang)} rel="nofollow">{t.download}</a>
     <p class="note">{t.closingNote}</p>
   </section>
 </Base>
