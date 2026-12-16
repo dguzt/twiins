@@ -18,7 +18,15 @@ Local builds are signed ad hoc, with the same hardened runtime as a release. To 
 
 ## Release
 
-Pushing a `v*` tag that matches the version in `Cargo.toml` builds, signs, notarizes and publishes. The release stops if a secret is missing or Apple does not accept the app.
+Merging to `main` publishes nothing. To release, open Actions › Release › Run workflow on GitHub and choose:
+
+- `patch` for fixes: 0.2.0 becomes 0.2.1.
+- `minor` for new features: 0.2.0 becomes 0.3.0.
+- `major` for a very large change: 0.2.0 becomes 1.0.0.
+
+It raises the version, tests, builds, signs, notarizes and checks the app. Only then does it save the version and its tag on `main`, publish the release and deploy the site. It stops if a secret is missing, Apple does not accept the app or `main` changed meanwhile; delete the draft release, if there is one, and run it again.
+
+To correct the site without a release, run Actions › Site › Run workflow.
 
 | Secret | Contents |
 |---|---|
