@@ -18,6 +18,8 @@ pub struct Profile {
     /// Folders Twiins made for this profile, the only ones it may move to the Trash.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub created_folders: Vec<PathBuf>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub no_terminal_command: bool,
 }
 
 /// Whether sign-in links come to Twiins. `Automatic` turns them on with the second account.
@@ -129,6 +131,7 @@ mod tests {
             adopted: false,
             last_opened_at: 0,
             created_folders: vec![],
+            no_terminal_command: false,
         }
     }
 

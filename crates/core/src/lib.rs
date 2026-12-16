@@ -9,6 +9,7 @@ pub mod links;
 pub mod matching;
 pub mod profile;
 pub mod recipe;
+pub mod setup;
 mod signing;
 pub mod system;
 
@@ -106,6 +107,14 @@ pub struct LeftBehind {
     pub sessions: usize,
 }
 
+/// The command that opens a profile's settings folder in the terminal.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct TerminalCommand {
+    pub name: String,
+    /// Another program already goes by this name, so Twiins leaves it alone.
+    pub taken: bool,
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct ProfileStatus {
     #[serde(flatten)]
@@ -114,6 +123,7 @@ pub struct ProfileStatus {
     pub pid: Option<i32>,
     pub warnings: Vec<String>,
     pub needs_reopen: bool,
+    pub command: Option<TerminalCommand>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -193,26 +203,36 @@ impl<S: System> Twiins<S> {
     }
 
     fn sync_commands(&self, file: &ProfileFile) -> Result<()> {
-        let home = self.system.home();
         let recipes = self.recipes()?;
-        let commands: Vec<account_folder::Command> = file
-            .profiles
-            .iter()
-            .filter_map(|profile| {
-                let recipe = recipes.iter().find(|recipe| recipe.id == profile.app)?;
-                let base = recipe.account_folder.command.as_deref()?;
-                let config_dir = profile.config_dir.as_ref()?;
-                let env: Vec<(String, PathBuf)> = recipe
-                    .isolation
-                    .env
-                    .iter()
-                    .filter(|(_, value)| value.as_str() == "{config_dir}")
-                    .map(|(key, _)| (key.clone(), config_dir.clone()))
-                    .collect();
-                Some(account_folder::command(base, &profile.id, &profile.name, &env, &home))
-            })
-            .collect();
-        account_folder::sync(&home.join(".local/bin"), &commands)
+        let wanted = file.profiles.iter().filter(|profile| !profile.no_terminal_command);
+        let commands: Vec<account_folder::Command> = wanted.filter_map(|profile| self.command_of(profile, &recipes)).collect();
+        account_folder::sync(&self.commands_folder(), &commands)
+    }
+
+    fn commands_folder(&self) -> PathBuf {
+        self.system.home().join(".local/bin")
+    }
+
+    fn command_of(&self, profile: &Profile, recipes: &[Recipe]) -> Option<account_folder::Command> {
+        let recipe = recipes.iter().find(|recipe| recipe.id == profile.app)?;
+        let base = recipe.account_folder.command.as_deref()?;
+        let config_dir = profile.config_dir.as_ref()?;
+        let env: Vec<(String, PathBuf)> =
+            recipe.isolation.env.iter().filter(|(_, value)| value.as_str() == "{config_dir}").map(|(key, _)| (key.clone(), config_dir.clone())).collect();
+        Some(account_folder::command(base, &profile.id, &profile.name, &env, &self.system.home()))
+    }
+
+    fn terminal_command(&self, profile: &Profile, recipes: &[Recipe]) -> Option<TerminalCommand> {
+        let name = self.command_of(profile, recipes)?.name;
+        Some(TerminalCommand { taken: account_folder::is_taken(&self.commands_folder(), &name), name })
+    }
+
+    pub fn set_terminal_command(&self, id: &str, on: bool) -> Result<()> {
+        self.change(|file| {
+            let index = position(&file.profiles, id)?;
+            file.profiles[index].no_terminal_command = !on;
+            Ok(())
+        })
     }
 
     fn new_folder(&self, usual: Option<PathBuf>, id: &str, fallback: &str) -> PathBuf {
@@ -410,6 +430,7 @@ impl<S: System> Twiins<S> {
                     pid: astray.or(pid),
                     warnings: warnings.iter().map(|warning| warning.message(&texts)).collect(),
                     needs_reopen,
+                    command: self.terminal_command(profile, &recipes),
                 }
             })
             .collect())
@@ -591,74 +612,89 @@ impl<S: System> Twiins<S> {
     }
 
     pub fn adopt(&self, app: &str, name: &str, colour: &str) -> Result<Profile> {
-        let recipe = self.recipe(app)?;
-        ensure_ready(&recipe)?;
-        let data_dir = self
-            .default_data_dir(&recipe)
-            .ok_or_else(|| UserError::new("error_no_default_folder").with("app", &recipe.name))?;
         self.change(|file| {
-            if file.profiles.iter().any(|p| p.app == app && p.adopted) {
-                return Err(UserError::new("error_already_kept").with("app", &recipe.name).into());
-            }
-            let profile = Profile {
-                id: profile::unique_id(name, &file.profiles, |_| false),
-                name: name.to_string(),
-                colour: colour.to_string(),
-                app: app.to_string(),
-                data_dir,
-                config_dir: self.default_config_dir(&recipe),
-                adopted: true,
-                last_opened_at: 0,
-                created_folders: vec![],
-            };
+            let profile = self.original(&file.profiles, app, name, colour)?;
             file.profiles.push(profile.clone());
             Ok(profile)
         })
     }
 
     pub fn add_profile(&self, new: NewProfile) -> Result<Profile> {
-        let recipe = self.recipe(new.app)?;
-        ensure_ready(&recipe)?;
         self.change(|file| {
-            let on_usual_folder = new.existing_data_dir.is_some() && new.existing_data_dir == self.default_data_dir(&recipe);
-            let usual_config_dir = self.default_config_dir(&recipe).filter(|_| on_usual_folder);
-            let existing_config_dir = new.existing_config_dir.or(usual_config_dir);
-            let makes_config = existing_config_dir.is_none() && recipe.supports_config_dir();
-            let planned = |id: &str| {
-                let data = new.existing_data_dir.is_none().then(|| self.new_folder(self.default_data_dir(&recipe), id, "data"));
-                let config = makes_config.then(|| self.new_folder(self.default_config_dir(&recipe), id, "config"));
-                (data, config)
-            };
-            let id = profile::unique_id(new.name, &file.profiles, |id| {
-                let (data, config) = planned(id);
-                data.into_iter().chain(config).any(|folder| folder.exists())
-            });
-            let (made_data, made_config) = planned(&id);
-            let data_dir = new.existing_data_dir.or_else(|| made_data.clone()).expect("a data folder is either given or made");
-            let config_dir = existing_config_dir.or_else(|| made_config.clone());
-            self.check_folders(&recipe, &data_dir, config_dir.as_deref(), &file.profiles)?;
-            std::fs::create_dir_all(&data_dir).with_context(|| format!("creating {}", data_dir.display()))?;
-            if let Some(dir) = &config_dir {
-                std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
-            }
-            if let Some(dir) = &made_config {
-                self.write_instructions(&recipe, new.name, dir)?;
-            }
-            let created_folders: Vec<PathBuf> = made_data.into_iter().chain(made_config).collect();
-            let profile = Profile {
-                id,
-                name: new.name.to_string(),
-                colour: new.colour.to_string(),
-                app: new.app.to_string(),
-                data_dir,
-                config_dir,
-                adopted: false,
-                last_opened_at: 0,
-                created_folders,
-            };
+            let profile = self.separate(&file.profiles, new)?;
+            self.make_folders(&profile)?;
             file.profiles.push(profile.clone());
             Ok(profile)
         })
+    }
+
+    /// The profile that keeps the app as it is. Nothing is written.
+    fn original(&self, others: &[Profile], app: &str, name: &str, colour: &str) -> Result<Profile> {
+        let recipe = self.recipe(app)?;
+        ensure_ready(&recipe)?;
+        let data_dir = self
+            .default_data_dir(&recipe)
+            .ok_or_else(|| UserError::new("error_no_default_folder").with("app", &recipe.name))?;
+        if others.iter().any(|p| p.app == app && p.adopted) {
+            return Err(UserError::new("error_already_kept").with("app", &recipe.name).into());
+        }
+        Ok(Profile {
+            id: profile::unique_id(name, others, |_| false),
+            name: name.to_string(),
+            colour: colour.to_string(),
+            app: app.to_string(),
+            data_dir,
+            config_dir: self.default_config_dir(&recipe),
+            adopted: true,
+            last_opened_at: 0,
+            created_folders: vec![],
+            no_terminal_command: false,
+        })
+    }
+
+    /// A profile on folders of its own, with the ones still to be made in `created_folders`. Nothing is written.
+    fn separate(&self, others: &[Profile], new: NewProfile) -> Result<Profile> {
+        let recipe = self.recipe(new.app)?;
+        ensure_ready(&recipe)?;
+        let on_usual_folder = new.existing_data_dir.is_some() && new.existing_data_dir == self.default_data_dir(&recipe);
+        let usual_config_dir = self.default_config_dir(&recipe).filter(|_| on_usual_folder);
+        let existing_config_dir = new.existing_config_dir.or(usual_config_dir);
+        let makes_config = existing_config_dir.is_none() && recipe.supports_config_dir();
+        let planned = |id: &str| {
+            let data = new.existing_data_dir.is_none().then(|| self.new_folder(self.default_data_dir(&recipe), id, "data"));
+            let config = makes_config.then(|| self.new_folder(self.default_config_dir(&recipe), id, "config"));
+            (data, config)
+        };
+        let id = profile::unique_id(new.name, others, |id| {
+            let (data, config) = planned(id);
+            data.into_iter().chain(config).any(|folder| folder.exists())
+        });
+        let (made_data, made_config) = planned(&id);
+        let data_dir = new.existing_data_dir.or_else(|| made_data.clone()).expect("a data folder is either given or made");
+        let config_dir = existing_config_dir.or_else(|| made_config.clone());
+        self.check_folders(&recipe, &data_dir, config_dir.as_deref(), others)?;
+        Ok(Profile {
+            id,
+            name: new.name.to_string(),
+            colour: new.colour.to_string(),
+            app: new.app.to_string(),
+            data_dir,
+            config_dir,
+            adopted: false,
+            last_opened_at: 0,
+            created_folders: made_data.into_iter().chain(made_config).collect(),
+            no_terminal_command: false,
+        })
+    }
+
+    fn make_folders(&self, profile: &Profile) -> Result<()> {
+        for folder in std::iter::once(&profile.data_dir).chain(&profile.config_dir) {
+            std::fs::create_dir_all(folder).with_context(|| format!("creating {}", folder.display()))?;
+        }
+        match &profile.config_dir {
+            Some(made) if profile.created_folders.contains(made) => self.write_instructions(&self.recipe(&profile.app)?, &profile.name, made),
+            _ => Ok(()),
+        }
     }
 
     /// Takes the profile off the list and never touches its folders. Folders Twiins made show up in `space` until freed.
@@ -2049,6 +2085,90 @@ mod tests {
         let tries = system.link_changes.borrow().len();
         assert!((2..=20).contains(&tries), "{tries}");
         assert_eq!(twiins.health().unwrap(), vec![UserError::new("health_links_taken")]);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    fn new_account(name: &str) -> setup::NewAccount {
+        setup::NewAccount { app: "claude".into(), name: name.into(), colour: "blue".into(), original: false, settings_folder: None, terminal_command: true }
+    }
+
+    #[test]
+    fn the_planned_setup_is_what_is_made_and_planning_makes_nothing() {
+        let root = temp_root("setup");
+        let home = root.join("home");
+        let system = FakeSystem { home: Some(home.clone()), ..Default::default() };
+        let twiins = Twiins::with_root(&system, root.clone());
+        std::fs::create_dir_all(home.join(".claude-lumen/projects")).unwrap();
+        std::fs::create_dir_all(home.join(".local/bin")).unwrap();
+        std::fs::write(home.join(".local/bin/claude-garden"), "#!/bin/sh\necho mine\n").unwrap();
+        let accounts = [
+            setup::NewAccount { original: true, ..new_account("Personal") },
+            setup::NewAccount { settings_folder: Some(home.join(".claude-lumen")), ..new_account("Lumen") },
+            setup::NewAccount { terminal_command: false, ..new_account("Studio") },
+            new_account("Studio"),
+            new_account("Garden"),
+        ];
+
+        let plan = twiins.plan_setup(&accounts).unwrap();
+
+        assert!(twiins.profiles().unwrap().is_empty() && !home.join(".claude-studio").exists());
+        let data = |name: &str| home.join("Library/Application Support").join(name);
+        assert_eq!((&plan[0].profile.data_dir, &plan[0].profile.config_dir), (&data("Claude"), &Some(home.join(".claude"))));
+        assert_eq!((&plan[1].profile.data_dir, &plan[1].profile.config_dir), (&data("Claude-lumen"), &Some(home.join(".claude-lumen"))));
+        assert_eq!(plan[1].profile.created_folders, [data("Claude-lumen")], "a folder the person already had is not Twiins'");
+        assert_eq!(plan[3].profile.id, "studio-2");
+        let taken: Vec<_> = plan.iter().map(|account| account.command.as_ref().unwrap().taken).collect();
+        assert_eq!(taken, [false, false, false, false, true]);
+
+        let made = twiins.set_up(&accounts).unwrap();
+
+        assert_eq!(made, plan.into_iter().map(|account| account.profile).collect::<Vec<_>>());
+        assert_eq!(twiins.profiles().unwrap().len(), 5);
+        assert!(made.iter().skip(1).all(|profile| profile.data_dir.is_dir() && profile.config_dir.as_ref().unwrap().is_dir()));
+        assert!(!home.join(".claude-lumen/CLAUDE.md").exists(), "nothing is written into a folder the person already had");
+        let command = |name: &str| home.join(".local/bin").join(name).exists();
+        assert!(command("claude-lumen") && !command("claude-studio") && command("claude-studio-2"));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_setup_with_one_bad_account_sets_up_none() {
+        let root = temp_root("setup-fails");
+        let home = root.join("home");
+        let system = FakeSystem { home: Some(home.clone()), ..Default::default() };
+        let twiins = Twiins::with_root(&system, root.clone());
+        let original = |name| setup::NewAccount { original: true, ..new_account(name) };
+        assert!(twiins.set_up(&[new_account("Studio"), original("Personal"), original("Again")]).is_err());
+        assert!(twiins.profiles().unwrap().is_empty());
+        assert!(!home.join(".claude-studio").exists());
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn two_accounts_of_one_setup_cannot_share_a_settings_folder() {
+        let root = temp_root("setup-shared");
+        let home = root.join("home");
+        let system = FakeSystem { home: Some(home.clone()), ..Default::default() };
+        let twiins = Twiins::with_root(&system, root.clone());
+        let on_lumen = |name| setup::NewAccount { settings_folder: Some(home.join(".claude-lumen")), ..new_account(name) };
+        let failure = twiins.plan_setup(&[on_lumen("Lumen"), on_lumen("Work")]).unwrap_err();
+        assert_eq!(failure.downcast_ref::<UserError>().unwrap().code, "error_folder_in_use");
+        assert!(!root.exists());
+    }
+
+    #[test]
+    fn the_terminal_command_can_be_taken_away_and_given_back() {
+        let root = temp_root("command-choice");
+        let home = root.join("home");
+        let system = FakeSystem { home: Some(home.clone()), ..Default::default() };
+        let twiins = Twiins::with_root(&system, root.clone());
+        twiins.add_profile(new_profile("Acme")).unwrap();
+        let command = home.join(".local/bin/claude-acme");
+        assert_eq!(twiins.profiles().unwrap()[0].command, Some(TerminalCommand { name: "claude-acme".into(), taken: false }));
+        twiins.set_terminal_command("acme", false).unwrap();
+        assert!(!command.exists());
+        twiins.set_terminal_command("acme", true).unwrap();
+        assert!(command.exists());
         std::fs::remove_dir_all(root).unwrap();
     }
 }

@@ -115,6 +115,7 @@ mod tests {
             adopted: false,
             last_opened_at: 0,
             created_folders: vec![],
+            no_terminal_command: false,
         }
     }
 

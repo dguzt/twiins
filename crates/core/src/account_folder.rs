@@ -54,7 +54,7 @@ pub fn sync(bin: &Path, wanted: &[Command]) -> Result<()> {
     for command in wanted {
         let path = bin.join(&command.name);
         let current = std::fs::read_to_string(&path).ok();
-        if current.as_deref() == Some(command.script.as_str()) || (path.exists() && !written_by_twiins(&path)) {
+        if current.as_deref() == Some(command.script.as_str()) || is_taken(bin, &command.name) {
             continue;
         }
         std::fs::write(&path, &command.script).with_context(|| format!("writing {}", path.display()))?;
@@ -68,6 +68,11 @@ pub fn sync(bin: &Path, wanted: &[Command]) -> Result<()> {
         }
     }
     Ok(())
+}
+
+pub fn is_taken(bin: &Path, name: &str) -> bool {
+    let path = bin.join(name);
+    path.exists() && !written_by_twiins(&path)
 }
 
 /// Copies `from` into `to`, leaving every file already in `to` as it is.
