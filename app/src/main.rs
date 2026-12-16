@@ -2,12 +2,11 @@
 
 mod actions;
 mod commands;
-mod helper;
-mod icons;
 mod login;
 mod report;
 mod tray;
 mod update;
+mod upkeep;
 mod window;
 
 use tauri::RunEvent;
@@ -17,28 +16,42 @@ fn main() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(tray::LastMenu::default())
         .manage(update::Available::default())
+        .manage(upkeep::Links::default())
+        .manage(commands::PendingProblem::default())
         .invoke_handler(tauri::generate_handler![
             commands::overview,
-            commands::add_profile,
-            commands::remove_profile,
+            commands::add_account,
+            commands::remove_account,
             commands::space,
             commands::restore_removed,
             commands::free_space,
-            commands::restore_profile,
-            commands::open_profile,
+            commands::restore_account,
+            commands::open_account,
             commands::set_link_handling,
             commands::set_language,
             commands::problem_report,
-            commands::edit_profile,
+            commands::edit_account,
             commands::health_check,
             commands::set_start_at_login,
-            commands::set_profile_folders,
+            commands::set_account_folders,
             commands::choose_folder,
-            commands::reopen_profile,
+            commands::reopen_account,
             commands::sessions_to_carry,
-            commands::back_up_profile,
+            commands::back_up_account,
             commands::start_over,
             commands::open_releases,
+            commands::recover_links,
+            commands::find_accounts,
+            commands::plan_setup,
+            commands::set_up,
+            commands::set_terminal_command,
+            commands::give_own_data_folder,
+            commands::use_original,
+            commands::sessions_to_copy,
+            commands::open_windows_for_copy,
+            commands::copy_sessions,
+            commands::usage,
+            commands::show_in_finder,
         ])
         .setup(|app| {
             tray::install(app)?;
@@ -46,10 +59,11 @@ fn main() {
                 eprintln!("Twiins could not update the terminal commands: {problem:#}");
             }
             if !std::env::args().any(|argument| argument == login::QUIET_START) {
-                window::show_profiles(app.handle());
+                window::show(app.handle());
             }
             tray::keep_fresh(app.handle().clone());
             update::watch(app.handle().clone());
+            upkeep::watch(app.handle().clone());
             Ok(())
         })
         .build(tauri::generate_context!())
@@ -58,7 +72,7 @@ fn main() {
     app.run(|app, event| match event {
         RunEvent::ExitRequested { api, code, .. } if code.is_none() => api.prevent_exit(),
         #[cfg(target_os = "macos")]
-        RunEvent::Reopen { .. } => window::show_profiles(app),
+        RunEvent::Reopen { .. } => window::show(app),
         _ => {}
     });
 }

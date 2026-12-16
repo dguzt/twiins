@@ -40,6 +40,12 @@ pub trait System {
     fn copy_folder(&self, from: &Path, to: &Path) -> Result<()>;
     /// Builds `copy.app_path` from `source`, leaving `source` untouched, signed with the identity kept in `signing`.
     fn make_copy(&self, source: &InstalledApp, copy: &AppCopy, signing: &Path) -> Result<()>;
+    /// Whether macOS hands sign-in links to Twiins' helper.
+    fn links_come_to_twiins(&self) -> Result<bool>;
+    /// Hands sign-in links to Twiins' helper, or back to their own apps.
+    fn route_links(&self, to_twiins: bool) -> Result<()>;
+    /// Tells macOS about an app that appeared or changed, so its name and icon are read again.
+    fn register_app(&self, app_path: &Path);
     /// Adds `copy` to the apps allowed to read the app's saved items under `service`, after showing `prompt`.
     fn share_keychain_items(&self, service: &str, copy: &InstalledApp, prompt: &KeychainPrompt) -> Result<()>;
     fn trash(&self, path: &Path) -> Result<()>;
@@ -157,8 +163,20 @@ impl System for MacOs {
         let binary = copy.app_path.join("Contents/MacOS").join(&executable);
         crate::signing::sign_as(&binary, &copy.bundle_id, signing).map_err(|_| failed())?;
         crate::signing::sign(&copy.app_path, signing).map_err(|_| failed())?;
-        let _ = Command::new(LSREGISTER).arg("-f").arg(&copy.app_path).output();
+        succeed(Command::new("/usr/bin/codesign").args(["--verify", "--strict"]).arg(&copy.app_path)).map_err(|_| failed())?;
         Ok(())
+    }
+
+    fn links_come_to_twiins(&self) -> Result<bool> {
+        Ok(link_helper("--status")?.contains("handled by Twiins"))
+    }
+
+    fn route_links(&self, to_twiins: bool) -> Result<()> {
+        link_helper(if to_twiins { "--register" } else { "--restore" }).map(|_| ())
+    }
+
+    fn register_app(&self, app_path: &Path) {
+        let _ = Command::new(LSREGISTER).arg("-f").arg(app_path).output();
     }
 
     fn share_keychain_items(&self, service: &str, copy: &InstalledApp, prompt: &KeychainPrompt) -> Result<()> {
@@ -263,6 +281,15 @@ fn helper_tool(name: &str) -> Option<PathBuf> {
     let in_bundled_helper = own_folder.map(|folder| folder.join("../Resources").join(HELPER).join(name));
     let development = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../helper/build").join(HELPER).join(name);
     beside_me.into_iter().chain(in_bundled_helper).chain([development]).find(|path| path.is_file())
+}
+
+fn link_helper(argument: &str) -> Result<String> {
+    let helper = helper_tool(LINK_HELPER).ok_or_else(|| UserError::new("error_helper_missing"))?;
+    let output = Command::new(helper).arg(argument).output().context("could not run the link helper")?;
+    if !output.status.success() {
+        return Err(UserError::new("error_links_refused").into());
+    }
+    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
 #[cfg(target_os = "macos")]

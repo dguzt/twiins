@@ -74,4 +74,5 @@
 .md-bullet { color: #a99dff; }
 
 @media (max-width: 860px) { .step-stage { grid-template-columns: 1fr; } }
+@media (max-width: 480px) { .tree .tag { white-space: normal; text-align: right; } }
 @media (prefers-reduced-motion: reduce) { .tree li, .detail > [role="tabpanel"] { transition: none !important; } }

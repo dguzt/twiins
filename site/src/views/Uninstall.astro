@@ -28,7 +28,7 @@ const rows: Row[] = [
 ];
 
 const leftovers = [
-  { path: '~/Library/Application Support/Twiins', what: t.clean.twiins, safe: true, effect: t.clean.safe },
+  { path: '~/Library/Application Support/Twiins', what: t.clean.twiins, safe: true, effect: t.clean.safeBackups },
   { path: '~/.local/bin/claude-acme', what: t.clean.command, safe: true, effect: t.clean.safe },
   { path: '~/Library/Application Support/Claude-acme', what: t.clean.signin, safe: false, effect: t.clean.signsOut },
   { path: '~/.claude-acme', what: t.clean.sessions, safe: false, effect: t.clean.loses },
@@ -44,11 +44,11 @@ const leftovers = [
         <Tree slot="tree" label={t.treeLabel} rows={rows} />
         <div role="tabpanel">
           <h3>{t.off.title}</h3>
-          <p>{t.off.text}</p>
+          <p set:html={t.off.text} />
           <div class="panel">
             <div class="panel-head"><Lights /><Fragment set:html={t.off.panel} /></div>
             <div class="switches">
-              <span>{t.off.links}<i class="switch" aria-hidden="true"></i></span>
+              <span><span set:html={t.off.links} /><b class="turn-off">{t.off.turnOff}</b></span>
               <span>{t.off.login}<i class="switch" aria-hidden="true"></i></span>
             </div>
           </div>
@@ -73,7 +73,7 @@ const leftovers = [
               <span>Personal</span>
               <span>Acme</span>
               <hr>
-              <span set:html={t.quit.profiles} />
+              <span set:html={t.quit.accounts} />
               <span class="quit">{t.quit.quit}</span>
             </div>
           </div>
@@ -104,7 +104,7 @@ const leftovers = [
             <span class="icon">{item.path.includes('/bin/') ? <File /> : <Folder />}</span>
             <code>{item.path}</code>
             <span class="what">{item.what}</span>
-            <span class="effect">{item.effect}</span>
+            <span class="effect" set:html={item.effect} />
           </li>
         ))}
       </ul>
@@ -120,9 +120,10 @@ const leftovers = [
 <style is:global>
   .opt { margin-left: 6px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); font: 600 .75rem "Figtree Variable", sans-serif; color: var(--muted); vertical-align: middle; }
   .switches { display: grid; gap: 8px; padding: 14px; }
-  .switches span { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); font-weight: 600; font-size: .92rem; }
+  .switches > span { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); font-weight: 600; font-size: .92rem; }
   .switch { position: relative; flex: none; width: 40px; height: 24px; border-radius: 999px; background: var(--line); }
   .switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; }
+  .turn-off { flex: none; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--line); font-size: .85rem; }
   .space { display: grid; gap: 12px; padding: 16px; }
   .space .acct { display: flex; align-items: center; gap: 10px; }
   .space .acct i { width: 12px; height: 12px; border-radius: 50%; background: var(--acme); }

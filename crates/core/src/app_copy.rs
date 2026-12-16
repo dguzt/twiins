@@ -1,6 +1,6 @@
-//! A copy of an app that Twiins makes so a profile gets its own name and icon in the Dock.
+//! A copy of an app that Twiins makes so an account gets its own name and icon in the Dock.
 //! The installed app is never changed; the copy is rebuilt from it whenever it updates.
-use crate::profile::Profile;
+use crate::account::Account;
 use crate::recipe::Recipe;
 use crate::system::{InstalledApp, Process};
 use anyhow::{Context, Result};
@@ -31,24 +31,25 @@ pub const LAUNCHER: &str = "twiins-launch";
 
 const LAYOUT: u32 = 2;
 const RECORD: &str = "copy.json";
+const KEYCHAIN_QUESTION: &str = "keychain-question";
 
-fn folder(root: &Path, profile_id: &str) -> PathBuf {
-    root.join("apps").join(profile_id)
+fn folder(root: &Path, account_id: &str) -> PathBuf {
+    root.join("apps").join(account_id)
 }
 
-/// The copy this profile should open from, or `None` when it opens the installed app.
-pub fn wanted(root: &Path, profile: &Profile, recipe: &Recipe, source: &InstalledApp, usual_data_dir: Option<&Path>) -> Option<AppCopy> {
-    let on_usual_folder = profile.adopted || usual_data_dir == Some(profile.data_dir.as_path());
+/// The copy this account should open from, or `None` when it opens the installed app.
+pub fn wanted(root: &Path, account: &Account, recipe: &Recipe, source: &InstalledApp, usual_data_dir: Option<&Path>) -> Option<AppCopy> {
+    let on_usual_folder = account.adopted || usual_data_dir == Some(account.data_dir.as_path());
     if !recipe.isolation.own_icon_copy || on_usual_folder {
         return None;
     }
-    let display_name = format!("{} {}", recipe.name, profile.name);
-    let (launch_args, launch_env) = crate::matching::launch_plan(profile, recipe);
+    let display_name = format!("{} {}", recipe.name, account.name);
+    let (launch_args, launch_env) = crate::matching::launch_plan(account, recipe);
     Some(AppCopy {
-        app_path: folder(root, &profile.id).join(format!("{}.app", display_name.replace('/', "-"))),
-        bundle_id: format!("dev.twiins.copy.{}.{}", recipe.id, profile.id),
-        letter: profile.name.chars().find(|c| c.is_alphanumeric()).map(|c| c.to_uppercase().collect()).unwrap_or_default(),
-        colour: profile.colour.clone(),
+        app_path: folder(root, &account.id).join(format!("{}.app", display_name.replace('/', "-"))),
+        bundle_id: format!("dev.twiins.copy.{}.{}", recipe.id, account.id),
+        letter: account.name.chars().find(|c| c.is_alphanumeric()).map(|c| c.to_uppercase().collect()).unwrap_or_default(),
+        colour: account.colour.clone(),
         display_name,
         source_version: source.version.clone(),
         layout: LAYOUT,
@@ -57,41 +58,97 @@ pub fn wanted(root: &Path, profile: &Profile, recipe: &Recipe, source: &Installe
     })
 }
 
-/// The copy last made for this profile, if it is still on disk.
-pub fn built(root: &Path, profile_id: &str) -> Option<AppCopy> {
-    let text = std::fs::read_to_string(folder(root, profile_id).join(RECORD)).ok()?;
+/// The copy last made for this account, if it is still on disk.
+pub fn built(root: &Path, account_id: &str) -> Option<AppCopy> {
+    let text = std::fs::read_to_string(folder(root, account_id).join(RECORD)).ok()?;
     let copy: AppCopy = serde_json::from_str(&text).ok()?;
     copy.app_path.is_dir().then_some(copy)
 }
 
-/// Clears the profile's folder, lets `make` build the copy, and records it last so an interrupted build is redone.
-pub fn rebuild(root: &Path, profile_id: &str, copy: &AppCopy, make: impl FnOnce() -> Result<()>) -> Result<()> {
-    remove(root, profile_id)?;
-    make()?;
-    std::fs::write(folder(root, profile_id).join(RECORD), serde_json::to_string_pretty(copy)?)
-        .with_context(|| format!("recording the copy for {profile_id}"))
+/// Whether a copy was ever made for this account, even one left unfinished.
+pub fn was_made(root: &Path, account_id: &str) -> bool {
+    folder(root, account_id).is_dir()
 }
 
-pub fn remove(root: &Path, profile_id: &str) -> Result<()> {
-    let folder = folder(root, profile_id);
+/// Leaves the account without a copy but due for one, as `was_made` reports.
+pub fn expect(root: &Path, account_id: &str) -> Result<()> {
+    let folder = folder(root, account_id);
+    std::fs::create_dir_all(&folder).with_context(|| format!("creating {}", folder.display()))
+}
+
+fn staging_folder(root: &Path, account_id: &str) -> PathBuf {
+    root.join("building").join(account_id)
+}
+
+/// The same copy at a place of its own, so the one in use stays whole while this one is built.
+pub fn staged(root: &Path, account_id: &str, copy: &AppCopy) -> Result<AppCopy> {
+    let staging = staging_folder(root, account_id);
+    delete_folder(&staging)?;
+    std::fs::create_dir_all(&staging).with_context(|| format!("creating {}", staging.display()))?;
+    Ok(AppCopy { app_path: staging.join(copy.app_path.file_name().unwrap_or_default()), ..copy.clone() })
+}
+
+pub fn discard_staged(root: &Path, account_id: &str) -> Result<()> {
+    delete_folder(&staging_folder(root, account_id))
+}
+
+fn bundle_in(folder: &Path) -> Option<PathBuf> {
+    std::fs::read_dir(folder).ok()?.flatten().map(|entry| entry.path()).find(|path| path.extension().is_some_and(|e| e == "app"))
+}
+
+/// Puts the staged copy in place. The bundle's folder is kept, even under a new name, because the Dock follows that folder.
+/// The record goes first and comes back last, so an interrupted change is redone.
+pub fn install(root: &Path, account_id: &str, staged: &AppCopy, copy: &AppCopy) -> Result<()> {
+    let home = folder(root, account_id);
+    std::fs::create_dir_all(&home)?;
+    let record = home.join(RECORD);
+    if record.exists() {
+        std::fs::remove_file(&record)?;
+    }
+    match bundle_in(&home) {
+        None => std::fs::rename(&staged.app_path, &copy.app_path)?,
+        Some(current) => {
+            std::fs::rename(&current, &copy.app_path)?;
+            let contents = copy.app_path.join("Contents");
+            if contents.exists() {
+                std::fs::rename(&contents, staging_folder(root, account_id).join("replaced"))?;
+            }
+            std::fs::rename(staged.app_path.join("Contents"), &contents)?;
+        }
+    }
+    std::fs::write(home.join(KEYCHAIN_QUESTION), "")?;
+    std::fs::write(&record, serde_json::to_string_pretty(copy)?).with_context(|| format!("recording the copy for {account_id}"))?;
+    discard_staged(root, account_id)
+}
+
+/// True once after each new copy: it still has to ask for the app's saved sign-in.
+pub fn take_keychain_question(root: &Path, account_id: &str) -> bool {
+    std::fs::remove_file(folder(root, account_id).join(KEYCHAIN_QUESTION)).is_ok()
+}
+
+fn delete_folder(folder: &Path) -> Result<()> {
     if folder.exists() {
-        std::fs::remove_dir_all(&folder).with_context(|| format!("deleting {}", folder.display()))?;
+        std::fs::remove_dir_all(folder).with_context(|| format!("deleting {}", folder.display()))?;
     }
     Ok(())
 }
 
-/// Whether any running process was started from the profile's copy.
-pub fn in_use(root: &Path, profile_id: &str, processes: &[Process]) -> bool {
-    let prefix = format!("{}/", folder(root, profile_id).display());
-    processes.iter().any(|process| process.command.starts_with(&prefix))
+pub fn remove(root: &Path, account_id: &str) -> Result<()> {
+    delete_folder(&folder(root, account_id))
 }
 
-/// Deletes copies left by removed profiles once nothing runs from them.
-pub fn remove_unused(root: &Path, profile_ids: &[&str], processes: &[Process]) -> Result<()> {
+/// Whether any process runs from the account's copy, its launcher script included.
+pub fn in_use(root: &Path, account_id: &str, processes: &[Process]) -> bool {
+    let prefix = format!("{}/", folder(root, account_id).display());
+    processes.iter().any(|process| process.command.contains(&prefix))
+}
+
+/// Deletes copies left by removed accounts once nothing runs from them.
+pub fn remove_unused(root: &Path, account_ids: &[&str], processes: &[Process]) -> Result<()> {
     let Ok(entries) = std::fs::read_dir(root.join("apps")) else { return Ok(()) };
     for entry in entries.flatten() {
         let id = entry.file_name().to_string_lossy().into_owned();
-        if !profile_ids.contains(&id.as_str()) && !in_use(root, &id, processes) {
+        if !account_ids.contains(&id.as_str()) && !in_use(root, &id, processes) {
             remove(root, &id)?;
         }
     }

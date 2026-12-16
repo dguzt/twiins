@@ -1,4 +1,4 @@
-// Stamps a profile's colour and letter on an app icon.
+// Stamps an account's colour and letter on an app icon.
 // Usage: twiins-icon-badge <source.icns> <output.icns> <colour> <letter>
 import AppKit
 

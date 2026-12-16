@@ -226,9 +226,7 @@ h1 {
 .twins .ic:focus-visible { outline: 3px solid var(--focus); outline-offset: 4px; }
 .twins .a { --to: calc(var(--step) * -1); }
 .twins .b { --to: var(--step); }
-.badge { position: absolute; right: -6px; bottom: -6px; display: grid; place-items: center; width: 34%; height: 34%; border: 3px solid #2a2540; border-radius: 50%; color: #fff; font: 700 calc(var(--s) * 0.17) "Figtree Variable", sans-serif; animation: badge-in 0.4s cubic-bezier(0.3, 1.6, 0.5, 1) 1.7s both; }
-.a .badge { background: var(--violet); }
-.b .badge { background: var(--rose); }
+.badge { position: absolute; right: -6px; bottom: -6px; display: grid; place-items: center; width: 34%; height: 34%; border: 3px solid #2a2540; border-radius: 50%; background: var(--rose); color: #fff; font: 700 calc(var(--s) * 0.17) "Figtree Variable", sans-serif; animation: badge-in 0.4s cubic-bezier(0.3, 1.6, 0.5, 1) 1.7s both; }
 .ring { position: absolute; top: calc(var(--s) * -0.1); left: calc(50% - var(--s) * 0.6); width: calc(var(--s) * 1.2); height: calc(var(--s) * 1.2); border-radius: calc(var(--s) * 0.22); background: rgba(255, 255, 255, 0.16); transform: translateX(calc(var(--step) * -1)); transition: transform 0.3s cubic-bezier(0.3, 1.3, 0.5, 1); animation: ring-in 0.3s ease 2.1s both; }
 .twins[data-pick="b"] .ring { transform: translateX(var(--step)); }
 .switch-name { min-height: 1.5em; margin: 14px 0 0; font-weight: 600; color: var(--muted); animation: ring-in 0.3s ease 2.1s both; }
@@ -385,6 +383,8 @@ footer {
   .scrolly-steps li { min-height: 0; opacity: 1; }
   .step-shot { display: block; width: 100%; margin-bottom: 14px; }
   .step-shot img { opacity: 1; }
+  .step-shot .lights { top: 8px; left: 10px; gap: 5px; }
+  .step-shot .lights i { width: 8px; height: 8px; }
 }
 @media (prefers-reduced-motion: reduce) { .shot img, .scrolly-steps li { transition: none; } }
 main { position: relative; isolation: isolate; }

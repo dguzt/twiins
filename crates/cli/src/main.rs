@@ -1,12 +1,9 @@
-use anyhow::{anyhow, bail, Context, Result};
+use anyhow::{anyhow, Result};
 use clap::{Parser, Subcommand};
 use std::path::PathBuf;
-use std::process::Command;
+use twiins_core::links::LinkWatch;
 use twiins_core::system::MacOs;
-use twiins_core::{NewProfile, Twiins};
-
-const HELPER_APP: &str = "Twiins Link Helper.app";
-const HELPER_BINARY: &str = "Contents/MacOS/twiins-link-helper";
+use twiins_core::{NewAccount, Twiins};
 
 #[derive(Parser)]
 #[command(name = "twiins", version, about = "Run several copies of one desktop app, each with its own account")]
@@ -22,9 +19,9 @@ struct Cli {
 enum Cmd {
     /// Supported apps and whether each is installed
     Apps,
-    /// List profiles
+    /// List accounts
     List,
-    /// Create a profile with its own folders
+    /// Create an account with its own folders
     Add {
         name: String,
         #[arg(long, default_value = "claude")]
@@ -38,7 +35,7 @@ enum Cmd {
         #[arg(long)]
         config_dir: Option<PathBuf>,
     },
-    /// Keep the app's current install as a profile, in place
+    /// Keep the original app as an account, in place
     Adopt {
         name: String,
         #[arg(long, default_value = "claude")]
@@ -46,20 +43,20 @@ enum Cmd {
         #[arg(long, default_value = "blue")]
         colour: String,
     },
-    /// Remove a profile from the list. Its folders and sessions stay
+    /// Remove an account from the list. Its folders and sessions stay
     Remove { id: String },
-    /// Removed profiles whose folders are still on your Mac
+    /// Removed accounts whose folders are still on your Mac
     Space,
-    /// Put a removed profile back, with its folders and sessions
+    /// Put a removed account back, with its folders and sessions
     Restore { id: String },
-    /// Move a removed profile's folders, and its sessions, to the Trash
+    /// Move a removed account's folders, and its sessions, to the Trash
     Free {
         id: String,
         /// Skip the question
         #[arg(long)]
         yes: bool,
     },
-    /// Rename a profile or change its colour
+    /// Rename an account or change its colour
     Edit {
         id: String,
         #[arg(long)]
@@ -67,11 +64,11 @@ enum Cmd {
         #[arg(long)]
         colour: String,
     },
-    /// Open a profile, or bring it to the front if it is running
+    /// Open an account, or bring it to the front if it is running
     Open { id: String },
-    /// Check that every profile can open
+    /// Check that every account can open
     Health,
-    /// Candidate profiles for an incoming link
+    /// Candidate accounts for an incoming link
     Route {
         #[arg(long)]
         scheme: String,
@@ -85,7 +82,7 @@ enum Cmd {
 
 #[derive(Subcommand)]
 enum LinksCmd {
-    /// Let Twiins receive app links and send them to the right profile
+    /// Let Twiins receive app links and send them to the right account
     Claim,
     /// Hand link handling back to the apps
     Release,
@@ -95,38 +92,6 @@ enum LinksCmd {
 
 fn megabytes(bytes: u64) -> String {
     format!("{:.1} MB", bytes as f64 / 1_000_000.0)
-}
-
-fn helper_binary() -> Result<PathBuf> {
-    if let Some(path) = std::env::var_os("TWIINS_LINK_HELPER") {
-        return Ok(PathBuf::from(path));
-    }
-    let exe = std::env::current_exe()?.canonicalize()?;
-    let dir = exe.parent().ok_or_else(|| anyhow!("no folder for the twiins binary"))?;
-    let beside_tool = dir.join("twiins-link-helper");
-    if beside_tool.is_file() {
-        return Ok(beside_tool);
-    }
-    let candidates = [
-        dir.join(HELPER_APP),
-        dir.join("../Helpers").join(HELPER_APP),
-        dir.join("../Resources").join(HELPER_APP),
-        dir.join("../../helper/build").join(HELPER_APP),
-    ];
-    candidates
-        .iter()
-        .map(|app| app.join(HELPER_BINARY))
-        .find(|binary| binary.is_file())
-        .ok_or_else(|| anyhow!("The Twiins link helper was not found next to the twiins tool"))
-}
-
-fn run_helper(argument: &str) -> Result<String> {
-    let output = Command::new(helper_binary()?).arg(argument).output().context("running the link helper")?;
-    let text = String::from_utf8_lossy(&output.stdout).trim().to_string();
-    if !output.status.success() {
-        bail!("{}", if text.is_empty() { "The link helper failed".to_string() } else { text });
-    }
-    Ok(text)
 }
 
 fn main() -> Result<()> {
@@ -145,49 +110,49 @@ fn main() -> Result<()> {
             }
         }
         Cmd::List => {
-            let profiles = twiins.profiles()?;
+            let accounts = twiins.accounts()?;
             if cli.json {
-                println!("{}", serde_json::to_string_pretty(&profiles)?);
-            } else if profiles.is_empty() {
-                println!("No profiles yet. Try: twiins adopt Work");
+                println!("{}", serde_json::to_string_pretty(&accounts)?);
+            } else if accounts.is_empty() {
+                println!("No accounts yet. Try: twiins adopt Work");
             } else {
-                for status in profiles {
+                for status in accounts {
                     let state = match status.pid {
                         Some(pid) => format!("running (pid {pid})"),
                         None => "not running".to_string(),
                     };
-                    let kind = if status.profile.adopted { " [current install]" } else { "" };
+                    let kind = if status.account.adopted { " [original]" } else { "" };
                     println!(
                         "{:<14} {:<10} {:<8} {}{}",
-                        status.profile.id, status.app_name, status.profile.colour, state, kind
+                        status.account.id, status.app_name, status.account.colour, state, kind
                     );
                 }
             }
         }
         Cmd::Add { name, app, colour, data_dir, config_dir } => {
-            let profile = twiins.add_profile(NewProfile {
+            let account = twiins.add_account(NewAccount {
                 app: &app,
                 name: &name,
                 colour: &colour,
                 existing_data_dir: data_dir,
                 existing_config_dir: config_dir,
             })?;
-            println!("Created profile '{}' ({})", profile.name, profile.id);
+            println!("Created account '{}' ({})", account.name, account.id);
         }
         Cmd::Adopt { name, app, colour } => {
-            let profile = twiins.adopt(&app, &name, &colour)?;
-            println!("Kept the current install as profile '{}' ({})", profile.name, profile.id);
+            let account = twiins.adopt(&app, &name, &colour)?;
+            println!("Kept the original app as account '{}' ({})", account.name, account.id);
         }
         Cmd::Remove { id } => {
-            let profile = twiins.remove_profile(&id)?;
-            println!("Removed profile '{}'. Its folders and sessions stay; see: twiins space", profile.name);
+            let account = twiins.remove_account(&id)?;
+            println!("Removed account '{}'. Its folders and sessions stay; see: twiins space", account.name);
         }
         Cmd::Space => {
             let left = twiins.space()?;
             if cli.json {
                 println!("{}", serde_json::to_string_pretty(&left)?);
             } else if left.is_empty() {
-                println!("Nothing to free. No removed profile has folders left.");
+                println!("Nothing to free. No removed account has folders left.");
             } else {
                 for item in left {
                     println!("{:<14} {:<14} {:>9}  {} sessions", item.id, item.name, megabytes(item.bytes), item.sessions);
@@ -195,11 +160,11 @@ fn main() -> Result<()> {
             }
         }
         Cmd::Restore { id } => {
-            let profile = twiins.restore_removed(&id)?;
-            println!("'{}' is back, with its folders and sessions", profile.name);
+            let account = twiins.restore_removed(&id)?;
+            println!("'{}' is back, with its folders and sessions", account.name);
         }
         Cmd::Free { id, yes } => {
-            let item = twiins.space()?.into_iter().find(|item| item.id == id).ok_or_else(|| anyhow!("no removed profile called '{id}'. See: twiins space"))?;
+            let item = twiins.space()?.into_iter().find(|item| item.id == id).ok_or_else(|| anyhow!("no removed account called '{id}'. See: twiins space"))?;
             if !yes {
                 print!("Move {}'s folders ({}) and its {} sessions to the Trash? Emptying the Trash loses them for good. [y/N] ", item.name, megabytes(item.bytes), item.sessions);
                 std::io::Write::flush(&mut std::io::stdout())?;
@@ -214,20 +179,18 @@ fn main() -> Result<()> {
             println!("{}'s folders are in the Trash. Put them back from there to keep the sessions.", item.name);
         }
         Cmd::Open { id } => {
-            let profile = twiins.open(&id)?;
-            if twiins.links_claimed()? {
-                let _ = run_helper("--register");
-            }
-            println!("Opened '{}'", profile.name);
+            let account = twiins.open(&id)?;
+            let _ = twiins.keep_links(&mut LinkWatch::default());
+            println!("Opened '{}'", account.name);
         }
         Cmd::Edit { id, name, colour } => {
-            twiins.edit_profile(&id, &name, &colour)?;
+            twiins.edit_account(&id, &name, &colour)?;
             println!("Saved '{name}'");
         }
         Cmd::Health => {
             let problems = twiins.health()?;
             if problems.is_empty() {
-                println!("Everything looks fine. Every profile can open.");
+                println!("Everything looks fine. Every account can open.");
             }
             problems.iter().for_each(|problem| println!("{problem}"));
         }
@@ -236,14 +199,15 @@ fn main() -> Result<()> {
         }
         Cmd::Links { action } => match action {
             LinksCmd::Claim => {
-                println!("{}", run_helper("--register")?);
-                twiins.set_links_claimed(true)?;
+                twiins.set_link_routing(true)?;
+                println!("Sign-in links now come to Twiins");
             }
             LinksCmd::Release => {
-                println!("{}", run_helper("--restore")?);
-                twiins.set_links_claimed(false)?;
+                twiins.set_link_routing(false)?;
+                println!("Sign-in links go straight to their apps again");
             }
-            LinksCmd::Status => println!("{}", run_helper("--status")?),
+            LinksCmd::Status if twiins.links_come_to_twiins()? => println!("Sign-in links come to Twiins"),
+            LinksCmd::Status => println!("Sign-in links go straight to their apps"),
         },
     }
     Ok(())

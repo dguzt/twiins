@@ -26,10 +26,10 @@ const rows: Row[] = [
   { depth: 1, name: 'Library/Application Support', kind: 'folder' },
   { depth: 2, name: 'Claude', kind: 'folder', tag: tag.usual },
   { depth: 2, name: 'Claude-acme', kind: 'folder', tag: tag.signin, at: 2 },
-  { depth: 2, name: 'Twiins/apps/acme/Claude.app', kind: 'claude', tag: tag.dock, at: 5 },
+  { depth: 2, name: 'Twiins/apps/acme', kind: 'claude', tag: tag.dock, at: 5 },
 ];
 
-const NOTE = `# Twiins profile: Acme
+const NOTE = `# Twiins account: Acme
 
 This Claude account runs from its own folder: \`~/.claude-acme\`.
 Its sessions, history, skills, plugins and settings live there, not in \`~/.claude\`.
@@ -116,7 +116,7 @@ const note = NOTE.replace(/&/g, '&amp;').replace(/</g, '&lt;').split('\n').map((
               <span style="--c:var(--rose)"><i></i>Personal</span>
               <span class="hot" style="--c:var(--acme)"><i></i>Acme</span>
               <hr>
-              <span set:html={t.open.profiles} />
+              <span set:html={t.open.accounts} />
             </div>
           </div>
           <p class="label">{t.open.click}</p>
@@ -191,6 +191,46 @@ const note = NOTE.replace(/&/g, '&amp;').replace(/</g, '&lt;').split('\n').map((
         </div>
       </div>
       <p class="note">{t.links.note}</p>
+    </section>
+
+    <section class="wrap" aria-labelledby="sessions-title">
+      <h2 id="sessions-title">{t.sessions.title}</h2>
+      <p class="sub">{t.sessions.sub}</p>
+
+      <div class="flow reveal">
+        <div class="node">
+          <div class="panel">
+            <div class="panel-head">{t.sessions.original}</div>
+            <div class="uses">
+              <span><Folder /><b>Claude</b><small>{t.sessions.list}</small></span>
+              <span><Folder /><b>.claude</b><small>{t.sessions.conversations}</small></span>
+            </div>
+          </div>
+          <p class="label" set:html={t.sessions.from} />
+        </div>
+        <span class="arrow" aria-hidden="true"></span>
+        <div class="node">
+          <div class="panel browser">
+            <div class="panel-head">Twiins</div>
+            <div class="page-body">
+              <span class="fake-button">{t.sessions.copy}</span>
+            </div>
+          </div>
+          <p class="label">{t.sessions.choose}</p>
+        </div>
+        <span class="arrow" aria-hidden="true"></span>
+        <div class="node">
+          <div class="panel">
+            <div class="panel-head" set:html={t.sessions.acme} />
+            <div class="uses">
+              <span><Folder /><b>Claude-acme</b><small>{t.sessions.list}</small></span>
+              <span><Folder /><b>.claude-acme</b><small>{t.sessions.conversations}</small></span>
+            </div>
+          </div>
+          <p class="label" set:html={t.sessions.arrive} />
+        </div>
+      </div>
+      <p class="note" set:html={t.sessions.note} />
     </section>
 
     <section class="wrap closing-links">

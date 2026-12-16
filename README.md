@@ -11,7 +11,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/github/license/dguzt/twiins" alt="MIT licence"></a>
 </p>
 
-<p align="center"><img src="docs/hero.png" width="720" alt="The Cmd-Tab switcher showing two Claude icons, one with a blue W for Work and one with an orange P for Personal."></p>
+<p align="center"><img src="docs/hero.png" width="720" alt="The Cmd-Tab switcher showing two Claude icons, the original one, and Claude Personal with an orange P."></p>
 
 <p align="center">
   <a href="https://github.com/dguzt/twiins/releases/latest/download/Twiins.dmg"><b>Download for Mac</b></a> ·
@@ -24,12 +24,14 @@ Free and open source. For Apple silicon Macs with macOS 12 or later. Windows is 
 ## How to use it
 
 1. **Install.** Open `Twiins.dmg` and drag Twiins to Applications.
-2. **Add an account.** Click the Twiins icon in the menu bar, choose "Profiles…", and give the new account a name and a colour.
-3. **Open it and sign in.** A new Claude window opens. Sign in with your other account.
+2. **Set up your accounts.** Twiins finds the ones already on your Mac. Choose which one stays in your Claude, and add the others with a name and a colour.
+3. **Open the other one and sign in.** A new Claude window opens. Sign in with your other account.
 
 Each extra account gets its own letter on the Claude icon, so the Dock and Cmd-Tab tell them apart. Keep it in the Dock if you like: it opens on its own account from there too.
 
-<p align="center"><img src="docs/screenshot.png" width="420" alt="The Twiins window with two Claude accounts, Work and Personal, both open."></p>
+To come back later, click the Twiins icon in the menu bar and choose "Accounts".
+
+<p align="center"><img src="docs/screenshot.png" width="420" alt="The Twiins window with two Claude accounts, Work in the original Claude and Personal, both open."></p>
 
 ## Is it safe?
 
@@ -37,11 +39,14 @@ Each extra account gets its own letter on the Claude icon, so the Dock and Cmd-T
 - **Does it send anything anywhere?** No. It only checks GitHub for new versions of Twiins.
 - **Does it change Claude?** No. Your installed Claude stays as it is. Extra accounts open from a local copy.
 - **Can I lose my sessions?** Twiins never deletes an account's folders. Removing an account, or Twiins itself, leaves them on your Mac.
+- **What about earlier sessions?** They stay in your Claude. Those of an extra account can be copied to it, with both windows closed and a backup first.
 
 See [what Twiins makes on your Mac](https://twiins.danielguzman.io/how-it-works/) and [how to uninstall it](https://twiins.danielguzman.io/uninstall/).
 
 ## Good to know
 
+- With two or more accounts, sign-in links pass through Twiins. If several are open, it asks which one the link is for. You can switch that off.
+- If you use Claude Code in the terminal, `claude` opens the original account and `claude-<name>` opens an extra one.
 - Sign in with Google or email. Passkeys, security keys and Microsoft sign-in don't work in the extra copies.
 - Close every account before Claude installs an update.
 - Using several Claude accounts is subject to Anthropic's terms.

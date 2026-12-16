@@ -54,12 +54,12 @@ const structured = [
         <div class="twins" data-pick="a">
           <span class="ring" aria-hidden="true"></span>
           <div class="squish">
-            <button class="ic a" type="button" data-pick="a" data-name={t.work.replace('&middot;', '·')} aria-label={t.workLabel} aria-pressed="true"><span class="badge" aria-hidden="true">{t.workBadge}</span></button>
-            <button class="ic b" type="button" data-pick="b" data-name={t.personal.replace('&middot;', '·')} aria-label={t.personalLabel} aria-pressed="false"><span class="badge" aria-hidden="true">{t.personalBadge}</span></button>
+            <button class="ic a" type="button" data-pick="a" data-name={t.work} aria-label={t.workLabel} aria-pressed="true"></button>
+            <button class="ic b" type="button" data-pick="b" data-name={t.personal} aria-label={t.personalLabel} aria-pressed="false"><span class="badge" aria-hidden="true">{t.personalBadge}</span></button>
           </div>
         </div>
       </div>
-      <p class="switch-name" aria-live="polite" set:html={t.work} />
+      <p class="switch-name" aria-live="polite">{t.work}</p>
       <a class="button" href={downloadLink('hero', lang)} rel="nofollow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>{t.download}</a>
       <p class="fine" set:html={t.fine} />
     </div>

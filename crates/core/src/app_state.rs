@@ -5,7 +5,7 @@ use std::path::Path;
 #[derive(Debug, Default, Deserialize)]
 pub struct AppState {
     #[serde(rename = "lastKnownAccountUuid")]
-    pub account: Option<String>,
+    pub sign_in: Option<String>,
     #[serde(rename = "updaterRunningInstance")]
     running: Option<RunningCopy>,
     #[serde(rename = "updaterStagedPayloadKind")]
@@ -66,6 +66,6 @@ mod tests {
     #[test]
     fn a_missing_or_unreadable_file_means_nothing_is_known() {
         let state = read(Path::new("/nowhere"));
-        assert!(state.account.is_none() && state.outdated_version(1, "2.0").is_none() && state.update_waiting("1.0").is_none());
+        assert!(state.sign_in.is_none() && state.outdated_version(1, "2.0").is_none() && state.update_waiting("1.0").is_none());
     }
 }

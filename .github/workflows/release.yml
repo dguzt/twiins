@@ -1,15 +1,27 @@
 name: Release
 
+run-name: Release (${{ inputs.bump }})
+
 on:
-  push:
-    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: 'patch: fixes. minor: new features. major: a very large change.'
+        type: choice
+        options: [patch, minor, major]
+        default: patch
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency: release
 
 jobs:
   dmg:
+    if: github.ref == 'refs/heads/main'
     runs-on: macos-latest
+    permissions:
+      contents: write
     env:
       SIGNING_KEYCHAIN: ${{ github.workspace }}/../release-signing.keychain-db
       APPLE_API_KEY_PATH: ${{ github.workspace }}/../apple-api-key.p8
@@ -36,8 +48,15 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Tag matches the version in Cargo.toml
-        run: test "$GITHUB_REF_NAME" = "v$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+      - name: Raise the version
+        run: |
+          version="$(./scripts/bump-version.sh "$BUMP")"
+          if git ls-remote --exit-code --tags origin "refs/tags/v$version" > /dev/null; then
+            echo "::error::v$version already exists"; exit 1
+          fi
+          echo "TAG=v$version" >> "$GITHUB_ENV"
+        env:
+          BUMP: ${{ inputs.bump }}
       - run: cargo test --workspace
       - run: ./scripts/build-app.sh
       - name: Put the certificate in a temporary keychain
@@ -78,6 +97,23 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
       - run: ./scripts/verify-release.sh
-      - run: gh release create "$GITHUB_REF_NAME" dist/Twiins.dmg dist/Twiins.app.tar.gz dist/latest.json --title "Twiins $GITHUB_REF_NAME" --generate-notes
+      - name: Upload the files to a draft release
+        run: gh release create "$TAG" dist/Twiins.dmg dist/Twiins.app.tar.gz dist/latest.json --draft --target main --title "Twiins $TAG" --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}
+      - name: Save the version and its tag
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Release $TAG" Cargo.toml Cargo.lock
+          git tag "$TAG"
+          git push --atomic origin HEAD:refs/heads/main "refs/tags/$TAG"
+      - name: Publish the release
+        run: gh release edit "$TAG" --draft=false --latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  site:
+    needs: dmg
+    uses: ./.github/workflows/site.yml
+    secrets: inherit

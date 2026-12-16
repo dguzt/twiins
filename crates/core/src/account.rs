@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
-pub struct Profile {
+pub struct Account {
     pub id: String,
     pub name: String,
     pub colour: String,
@@ -15,26 +15,53 @@ pub struct Profile {
     pub adopted: bool,
     #[serde(default)]
     pub last_opened_at: u64,
-    /// Folders Twiins made for this profile, the only ones it may move to the Trash.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    /// Folders Twiins made for this account, the only ones it may move to the Trash.
+    #[serde(default)]
     pub created_folders: Vec<PathBuf>,
+    #[serde(default)]
+    pub no_terminal_command: bool,
+}
+
+/// Whether sign-in links come to Twiins. `Automatic` turns them on with the second account.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum LinkRouting {
+    #[default]
+    Automatic,
+    On,
+    Off,
+}
+
+/// Older versions kept a yes or no, where no also meant never chosen.
+fn link_routing<'de, D: serde::Deserializer<'de>>(source: D) -> Result<LinkRouting, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Stored {
+        Older(bool),
+        Current(LinkRouting),
+    }
+    Ok(match Stored::deserialize(source)? {
+        Stored::Older(true) => LinkRouting::On,
+        Stored::Older(false) => LinkRouting::Automatic,
+        Stored::Current(routing) => routing,
+    })
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
-pub struct ProfileFile {
-    #[serde(default)]
-    pub profiles: Vec<Profile>,
-    #[serde(default)]
-    pub links_claimed: bool,
+pub struct AccountFile {
+    #[serde(default, rename = "profiles")]
+    pub accounts: Vec<Account>,
+    #[serde(default, alias = "links_claimed", deserialize_with = "link_routing")]
+    pub link_routing: LinkRouting,
     #[serde(default)]
     pub language: Option<String>,
-    /// Profiles taken off the list whose folders Twiins made are still on disk.
+    /// Accounts taken off the list whose folders Twiins made are still on disk.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub removed: Vec<Profile>,
+    pub removed: Vec<Account>,
 }
 
 pub enum Loaded {
-    Ok(ProfileFile),
+    Ok(AccountFile),
     Missing,
     Damaged { backup: PathBuf },
 }
@@ -55,7 +82,7 @@ pub fn load(path: &Path) -> Result<Loaded> {
     }
 }
 
-pub fn save(path: &Path, file: &ProfileFile) -> Result<()> {
+pub fn save(path: &Path, file: &AccountFile) -> Result<()> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }
@@ -78,11 +105,11 @@ pub fn slug(text: &str, fallback: &str) -> String {
     if slug.is_empty() { fallback.to_string() } else { slug.to_string() }
 }
 
-pub fn unique_id(name: &str, taken: &[Profile], folder_taken: impl Fn(&str) -> bool) -> String {
-    let base = slug(name, "profile");
+pub fn unique_id(name: &str, taken: &[Account], folder_taken: impl Fn(&str) -> bool) -> String {
+    let base = slug(name, "account");
     let mut candidate = base.to_string();
     let mut suffix = 2;
-    while taken.iter().any(|profile| profile.id == candidate) || folder_taken(&candidate) {
+    while taken.iter().any(|account| account.id == candidate) || folder_taken(&candidate) {
         candidate = format!("{base}-{suffix}");
         suffix += 1;
     }
@@ -93,8 +120,8 @@ pub fn unique_id(name: &str, taken: &[Profile], folder_taken: impl Fn(&str) -> b
 mod tests {
     use super::*;
 
-    fn profile(id: &str) -> Profile {
-        Profile {
+    fn account(id: &str) -> Account {
+        Account {
             id: id.into(),
             name: id.into(),
             colour: "blue".into(),
@@ -104,14 +131,15 @@ mod tests {
             adopted: false,
             last_opened_at: 0,
             created_folders: vec![],
+            no_terminal_command: false,
         }
     }
 
     #[test]
     fn ids_are_slugs_and_unique() {
         assert_eq!(unique_id("My Work!", &[], |_| false), "my-work");
-        assert_eq!(unique_id("work", &[profile("work")], |_| false), "work-2");
-        assert_eq!(unique_id("***", &[], |_| false), "profile");
+        assert_eq!(unique_id("work", &[account("work")], |_| false), "work-2");
+        assert_eq!(unique_id("***", &[], |_| false), "account");
         assert_eq!(unique_id("acme", &[], |id| id == "acme"), "acme-2");
     }
 
@@ -119,7 +147,7 @@ mod tests {
     fn save_then_load_round_trips() {
         let dir = std::env::temp_dir().join(format!("twiins-test-{}", std::process::id()));
         let path = dir.join("profiles.json");
-        let file = ProfileFile { profiles: vec![profile("work")], links_claimed: true, language: Some("pt".into()), removed: vec![profile("old")] };
+        let file = AccountFile { accounts: vec![account("work")], link_routing: LinkRouting::Off, language: Some("pt".into()), removed: vec![account("old")] };
         save(&path, &file).unwrap();
         match load(&path).unwrap() {
             Loaded::Ok(loaded) => assert_eq!(loaded, file),
@@ -139,5 +167,21 @@ mod tests {
             _ => panic!("expected damaged"),
         }
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn the_list_keeps_the_name_installed_versions_read() {
+        let file = AccountFile { accounts: vec![account("work")], ..Default::default() };
+        let stored = serde_json::to_value(&file).unwrap();
+        assert_eq!(stored["profiles"][0]["id"], "work");
+        assert_eq!(serde_json::from_value::<AccountFile>(stored).unwrap(), file);
+    }
+
+    #[test]
+    fn the_choice_about_links_survives_from_older_versions() {
+        let read = |text: &str| serde_json::from_str::<AccountFile>(text).unwrap().link_routing;
+        assert_eq!(read(r#"{"links_claimed":true}"#), LinkRouting::On);
+        assert_eq!(read(r#"{"links_claimed":false}"#), LinkRouting::Automatic);
+        assert_eq!(read("{}"), LinkRouting::Automatic);
     }
 }

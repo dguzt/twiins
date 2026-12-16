@@ -24,16 +24,16 @@ pub fn shown(path: &Path, home: &Path) -> String {
     }
 }
 
-pub fn instructions(template: &str, profile: &str, folder: &str, usual: &str) -> String {
-    template.replace("{profile}", profile).replace("{folder}", folder).replace("{usual}", usual)
+pub fn instructions(template: &str, account: &str, folder: &str, usual: &str) -> String {
+    template.replace("{account}", account).replace("{folder}", folder).replace("{usual}", usual)
 }
 
-pub fn command(base: &str, id: &str, profile_name: &str, env: &[(String, PathBuf)], home: &Path) -> Command {
-    let label: String = profile_name.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
+pub fn command(base: &str, id: &str, account_name: &str, env: &[(String, PathBuf)], home: &Path) -> Command {
+    let label: String = account_name.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
     let assignments: Vec<String> = env.iter().map(|(key, path)| format!("{key}={}", quoted(path, home))).collect();
     Command {
         name: format!("{base}-{id}"),
-        script: format!("{MARK} for the profile \"{label}\". It goes away with the profile.\n{} exec {base} \"$@\"\n", assignments.join(" ")),
+        script: format!("{MARK} for the account \"{label}\". It goes away with the account.\n{} exec {base} \"$@\"\n", assignments.join(" ")),
     }
 }
 
@@ -54,7 +54,7 @@ pub fn sync(bin: &Path, wanted: &[Command]) -> Result<()> {
     for command in wanted {
         let path = bin.join(&command.name);
         let current = std::fs::read_to_string(&path).ok();
-        if current.as_deref() == Some(command.script.as_str()) || (path.exists() && !written_by_twiins(&path)) {
+        if current.as_deref() == Some(command.script.as_str()) || is_taken(bin, &command.name) {
             continue;
         }
         std::fs::write(&path, &command.script).with_context(|| format!("writing {}", path.display()))?;
@@ -70,6 +70,11 @@ pub fn sync(bin: &Path, wanted: &[Command]) -> Result<()> {
     Ok(())
 }
 
+pub fn is_taken(bin: &Path, name: &str) -> bool {
+    let path = bin.join(name);
+    path.exists() && !written_by_twiins(&path)
+}
+
 /// Copies `from` into `to`, leaving every file already in `to` as it is.
 pub fn copy_missing(from: &Path, to: &Path) -> Result<()> {
     if from.is_dir() {
@@ -81,9 +86,32 @@ pub fn copy_missing(from: &Path, to: &Path) -> Result<()> {
         if let Some(parent) = to.parent() {
             std::fs::create_dir_all(parent)?;
         }
-        std::fs::copy(from, to).with_context(|| format!("copying {}", from.display()))?;
+        place(to, |partial| std::fs::copy(from, partial).map(|_| ())).with_context(|| format!("copying {}", from.display()))?;
     }
     Ok(())
+}
+
+pub fn write_missing(to: &Path, text: &[u8]) -> Result<()> {
+    if to.exists() {
+        return Ok(());
+    }
+    if let Some(parent) = to.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    place(to, |partial| std::fs::write(partial, text)).with_context(|| format!("writing {}", to.display()))
+}
+
+/// Fills a file beside `to` and gives it the name only when whole, never replacing a file that appeared meanwhile.
+fn place(to: &Path, fill: impl FnOnce(&Path) -> std::io::Result<()>) -> std::io::Result<()> {
+    let mut partial = to.as_os_str().to_owned();
+    partial.push(".twiins-partial");
+    let partial = PathBuf::from(partial);
+    let placed = fill(&partial).and_then(|()| match std::fs::hard_link(&partial, to) {
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => Ok(()),
+        linked => linked,
+    });
+    let _ = std::fs::remove_file(&partial);
+    placed
 }
 
 fn written_by_twiins(path: &Path) -> bool {
