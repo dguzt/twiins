@@ -59,7 +59,7 @@ const es: Words = {
       { q: '¿Cambia Claude?', a: '<b>No.</b> Tu Claude se queda como está. Cada cuenta extra abre una copia con su color en el ícono.' },
       { q: '¿Cómo puedo estar seguro?', a: 'El código es abierto. Cualquiera puede leerlo.' },
     ],
-    know: 'Los enlaces de inicio de sesión pasan por Twiins solo si lo activas, y nunca se guardan. Esta primera versión aún no está firmada por Apple, así que macOS pregunta antes de abrirla la primera vez. Sin relación con Anthropic.',
+    know: 'Los enlaces de inicio de sesión pasan por Twiins solo si lo activas, y nunca se guardan. Sin relación con Anthropic.',
     closing: 'Abre tu segundo Claude.',
     closingNote: 'Primera versión para Mac con Apple silicon. Windows pronto.',
   },
