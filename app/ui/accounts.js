@@ -132,7 +132,7 @@ function accountDialog({ editing = null, name = "", folders = { data: null, conf
     const wanted = form.name.trim();
     const planned = wanted && !taken() && await invoke("plan_setup", { accounts: [newAccount()] }).catch(() => null);
     if (wanted !== form.name.trim() || !$("command-preview")) return;
-    form.command = planned?.[0].command?.name ?? "";
+    form.command = (planned && planned[0].command?.name) || "";
     $("command-preview").textContent = form.command;
   };
   const newAccount = () => ({ app: CLAUDE, name: form.name.trim(), colour: form.colour, original, settings_folder: form.folders.config, terminal_command: true });

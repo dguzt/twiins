@@ -131,6 +131,7 @@ input[type="radio"], input[type="checkbox"] { width: 16px; height: 16px; margin:
 }
 .command:hover { background: var(--raise); }
 .command svg { flex: none; color: var(--muted); }
+@media (max-width: 800px) { .account .command .mono { display: none; } }
 .menu {
   position: absolute; right: 12px; top: 50px; min-width: 208px; padding: 5px; z-index: 4;
   background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow);

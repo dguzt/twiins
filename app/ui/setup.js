@@ -161,7 +161,9 @@ const rowOf = ({ dataset }) => rows.find((row) => row.key === dataset.value);
 function checkNames() {
   for (const row of rows) {
     const error = $(`error-${row.key}`);
-    if (error) error.textContent = nameError(row);
+    if (!error) continue;
+    error.textContent = nameError(row);
+    paint($("setup").querySelector(`[data-key="look-${row.key}"]`), accountIcon(row));
   }
   $("setup").querySelector("[data-do=review]").disabled = !included().length || included().some(nameError);
   $("setup").painted = null;
