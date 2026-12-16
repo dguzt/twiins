@@ -18,7 +18,7 @@ use recipe::{Recipe, Strategy};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 pub use matching::launch_plan;
-use matching::{running_pid, started_without_own_folder};
+use matching::{astray_pid, running_pid, started_without_own_folder};
 use system::{InstalledApp, System};
 
 const COPIES_LOCK: &str = "copies.lock";
@@ -349,6 +349,11 @@ impl<S: System> Twiins<S> {
                 let mut warnings: Vec<UserError> = Vec::new();
                 let mut needs_reopen = false;
                 let version = app.and_then(|a| a.version.as_deref());
+                let astray = self.astray_pid_of(profile, &processes);
+                if astray.is_some() {
+                    warnings.push(UserError::new("warning_wrong_folder"));
+                    needs_reopen = true;
+                }
                 if let (Some(recipe), Some(pid)) = (recipe, pid) {
                     if self.runs_with_another_accounts_settings(profile, recipe, pid, &processes) {
                         warnings.push(UserError::new("warning_opened_outside").with("app", &app_name));
@@ -358,6 +363,9 @@ impl<S: System> Twiins<S> {
                         warnings.push(UserError::new("warning_outdated").with("app", &app_name).with("version", old));
                         needs_reopen = true;
                     }
+                }
+                if warnings.is_empty() && recipe.is_some_and(|recipe| self.mixes_folders(recipe, &profile.data_dir, profile.config_dir.as_deref())) {
+                    warnings.push(UserError::new("warning_mixed_folders").with("app", &app_name));
                 }
                 if version.is_some_and(|installed| states[index].update_waiting(installed).is_some()) {
                     warnings.push(UserError::new("warning_update_waiting").with("app", &app_name));
@@ -371,7 +379,7 @@ impl<S: System> Twiins<S> {
                 ProfileStatus {
                     profile: profile.clone(),
                     app_name,
-                    pid,
+                    pid: astray.or(pid),
                     warnings: warnings.iter().map(|warning| warning.message(&texts)).collect(),
                     needs_reopen,
                 }
@@ -390,6 +398,13 @@ impl<S: System> Twiins<S> {
         let recipe = self.recipe(&profile.app).ok()?;
         let app = self.installed(&recipe)?;
         running_pid(profile, &recipe, &self.executables(profile, &app), &self.system.processes(), self.default_data_dir(&recipe).as_deref())
+    }
+
+    fn astray_pid_of(&self, profile: &Profile, processes: &[system::Process]) -> Option<i32> {
+        let recipe = self.recipe(&profile.app).ok()?;
+        let app = self.installed(&recipe)?;
+        let copy = app_copy::built(&self.root, &profile.id)?;
+        astray_pid(profile, &recipe, &app_copy::as_app(&copy, &app).executable, processes)
     }
 
     /// The installed app's executable, and that of the profile's copy when one was made.
@@ -487,17 +502,19 @@ impl<S: System> Twiins<S> {
         Ok(file)
     }
 
-    pub fn is_running(&self, id: &str) -> Result<bool> {
-        let file = self.load()?;
-        Ok(self.pid_of(&file.profiles[position(&file.profiles, id)?]).is_some())
+    pub fn has_ended(&self, pid: i32) -> bool {
+        !self.system.processes().iter().any(|process| process.pid == pid)
     }
 
-    pub fn quit(&self, id: &str) -> Result<()> {
+    /// Asks the profile's window to close, the one on the wrong folder first, and returns its process id.
+    pub fn quit(&self, id: &str) -> Result<Option<i32>> {
         let file = self.load()?;
-        if let Some(pid) = self.pid_of(&file.profiles[position(&file.profiles, id)?]) {
+        let profile = &file.profiles[position(&file.profiles, id)?];
+        let pid = self.astray_pid_of(profile, &self.system.processes()).or_else(|| self.pid_of(profile));
+        if let Some(pid) = pid {
             self.system.quit(pid);
         }
-        Ok(())
+        Ok(pid)
     }
 
     fn closed_profile(&self, id: &str) -> Result<Profile> {
@@ -575,7 +592,10 @@ impl<S: System> Twiins<S> {
         let recipe = self.recipe(new.app)?;
         ensure_ready(&recipe)?;
         self.change(|file| {
-            let makes_config = new.existing_config_dir.is_none() && recipe.supports_config_dir();
+            let on_usual_folder = new.existing_data_dir.is_some() && new.existing_data_dir == self.default_data_dir(&recipe);
+            let usual_config_dir = self.default_config_dir(&recipe).filter(|_| on_usual_folder);
+            let existing_config_dir = new.existing_config_dir.or(usual_config_dir);
+            let makes_config = existing_config_dir.is_none() && recipe.supports_config_dir();
             let planned = |id: &str| {
                 let data = new.existing_data_dir.is_none().then(|| self.new_folder(self.default_data_dir(&recipe), id, "data"));
                 let config = makes_config.then(|| self.new_folder(self.default_config_dir(&recipe), id, "config"));
@@ -587,8 +607,8 @@ impl<S: System> Twiins<S> {
             });
             let (made_data, made_config) = planned(&id);
             let data_dir = new.existing_data_dir.or_else(|| made_data.clone()).expect("a data folder is either given or made");
-            check_data_dir(&recipe, &data_dir, &file.profiles)?;
-            let config_dir = new.existing_config_dir.or_else(|| made_config.clone());
+            let config_dir = existing_config_dir.or_else(|| made_config.clone());
+            self.check_folders(&recipe, &data_dir, config_dir.as_deref(), &file.profiles)?;
             std::fs::create_dir_all(&data_dir).with_context(|| format!("creating {}", data_dir.display()))?;
             if let Some(dir) = &config_dir {
                 std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
@@ -769,14 +789,31 @@ impl<S: System> Twiins<S> {
             let index = position(&file.profiles, id)?;
             let recipe = self.recipe(&file.profiles[index].app)?;
             let others: Vec<Profile> = file.profiles.iter().filter(|p| p.id != id).cloned().collect();
-            check_data_dir(&recipe, &data_dir, &others)?;
+            let config_dir = config_dir.filter(|_| recipe.supports_config_dir());
+            self.check_folders(&recipe, &data_dir, config_dir.as_deref(), &others)?;
             std::fs::create_dir_all(&data_dir).with_context(|| format!("creating {}", data_dir.display()))?;
             let profile = &mut file.profiles[index];
             profile.data_dir = data_dir;
-            profile.config_dir = config_dir.filter(|_| recipe.supports_config_dir());
+            profile.config_dir = config_dir;
             profile.adopted = false;
             Ok(())
         })
+    }
+
+    /// The app's usual data folder with settings that are not its usual ones: the installed app, opened on its own, never uses those.
+    fn mixes_folders(&self, recipe: &Recipe, data_dir: &Path, config_dir: Option<&Path>) -> bool {
+        let usual_config_dir = self.default_config_dir(recipe);
+        self.default_data_dir(recipe).as_deref() == Some(data_dir) && config_dir.is_some() && config_dir != usual_config_dir.as_deref()
+    }
+
+    fn check_folders(&self, recipe: &Recipe, data_dir: &Path, config_dir: Option<&Path>, others: &[Profile]) -> Result<()> {
+        if others.iter().any(|p| p.app == recipe.id && p.data_dir == data_dir) {
+            return Err(UserError::new("error_folder_in_use").with("folder", data_dir.display()).into());
+        }
+        if self.mixes_folders(recipe, data_dir, config_dir) {
+            return Err(UserError::new("error_mixed_folders").with("app", &recipe.name).into());
+        }
+        Ok(())
     }
 
     fn default_config_dir(&self, recipe: &Recipe) -> Option<PathBuf> {
@@ -877,13 +914,6 @@ impl<S: System> Twiins<S> {
             texts: ChooserTexts { title: text("chooser_title"), detail: text("chooser_detail"), cancel: text("cancel") },
         })
     }
-}
-
-fn check_data_dir(recipe: &Recipe, data_dir: &Path, others: &[Profile]) -> Result<()> {
-    if others.iter().any(|p| p.app == recipe.id && p.data_dir == data_dir) {
-        return Err(UserError::new("error_folder_in_use").with("folder", data_dir.display()).into());
-    }
-    Ok(())
 }
 
 /// Sessions the app lists for the signed-in account, read from its own records. Nothing is written there.
@@ -1662,8 +1692,7 @@ mod tests {
         let home = fresh_home(&system);
         let twiins = Twiins::with_root(&system, root.clone());
         let usual_data = home.join("Library/Application Support/Claude");
-        let northwind_config = home.join(".claude-northwind");
-        twiins.add_profile(NewProfile { existing_data_dir: Some(usual_data.clone()), existing_config_dir: Some(northwind_config.clone()), ..new_profile("Northwind") }).unwrap();
+        let northwind_config = add_mixed_profile(&twiins, &home).config_dir.unwrap();
         write_state(&usual_data, r#"{"lastKnownAccountUuid":"northwind-account"}"#);
         let record = |account: &str, name: &str, session: &str| {
             let folder = usual_data.join("claude-code-sessions").join(account).join("org");
@@ -1685,17 +1714,17 @@ mod tests {
         write(northwind_config.join("projects/-work/both.jsonl"), "older lines");
 
         assert!(twiins.profiles().unwrap()[0].needs_reopen);
-        let plan = twiins.sessions_to_carry("northwind").unwrap().expect("the window runs on another folder");
-        assert_eq!((plan.from.as_str(), plan.to.as_str(), plan.sessions, plan.in_both), ("~/.claude", "~/.claude-northwind", 1, 1));
+        let plan = twiins.sessions_to_carry("mixed").unwrap().expect("the window runs on another folder");
+        assert_eq!((plan.from.as_str(), plan.to.as_str(), plan.sessions, plan.in_both), ("~/.claude", "~/.claude-mixed", 1, 1));
 
-        assert_eq!(twiins.carry_sessions("northwind").unwrap(), 1);
+        assert_eq!(twiins.carry_sessions("mixed").unwrap(), 1);
         let northwind_sessions = northwind_config.join("projects/-work");
         assert_eq!(std::fs::read_to_string(northwind_sessions.join("today.jsonl")).unwrap(), "today's work");
         assert_eq!(std::fs::read_to_string(northwind_sessions.join("today/tool-results/r.txt")).unwrap(), "result");
         assert_eq!(std::fs::read_to_string(northwind_sessions.join("both.jsonl")).unwrap(), "older lines");
         assert!(!northwind_sessions.join("personal.jsonl").exists());
         assert!(usual_sessions.join("today.jsonl").exists());
-        assert_eq!(twiins.sessions_to_carry("northwind").unwrap().unwrap().sessions, 0);
+        assert_eq!(twiins.sessions_to_carry("mixed").unwrap().unwrap().sessions, 0);
         std::fs::remove_dir_all(root).unwrap();
         std::fs::remove_dir_all(home).unwrap();
     }
@@ -1828,5 +1857,83 @@ mod tests {
 
         assert!(root.join(COPY_OF_PERSONAL).is_dir());
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_copy_opened_on_another_accounts_folder_is_reported_and_closed_before_reopening() {
+        let root = root_with_a_copy("astray");
+        let executable = root.join(COPY_OF_PERSONAL).join("Contents/MacOS/Claude");
+        let system = FakeSystem { processes: vec![Process { pid: 60, command: executable.display().to_string() }], ..Default::default() };
+        let twiins = Twiins::with_root(&system, root.clone());
+
+        let status = twiins.profiles().unwrap().remove(0);
+        assert_eq!(status.pid, Some(60));
+        assert!(status.needs_reopen && status.warnings[0].contains("datos de otra cuenta"), "{:?}", status.warnings);
+        assert!(twiins.route("claude").unwrap().candidates.is_empty(), "a sign-in there would land in the other account");
+        assert_eq!(twiins.quit("personal").unwrap(), Some(60));
+        assert_eq!(*system.quit.borrow(), vec![60]);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_copy_still_on_the_folder_its_account_left_is_reported() {
+        let root = root_with_a_copy("astray-moved");
+        let executable = root.join(COPY_OF_PERSONAL).join("Contents/MacOS/Claude");
+        let system = FakeSystem {
+            processes: vec![Process { pid: 60, command: format!("{} --user-data-dir=/old/folder", executable.display()) }],
+            ..Default::default()
+        };
+        assert!(Twiins::with_root(&system, root.clone()).profiles().unwrap()[0].needs_reopen);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    fn mixed_profile(home: &Path) -> NewProfile<'static> {
+        NewProfile {
+            existing_data_dir: Some(home.join("Library/Application Support/Claude")),
+            existing_config_dir: Some(home.join(".claude-mixed")),
+            ..new_profile("Mixed")
+        }
+    }
+
+    #[test]
+    fn the_apps_usual_data_folder_cannot_go_with_other_settings() {
+        let root = temp_root("no-mixing");
+        let home = root.join("home");
+        let system = FakeSystem { home: Some(home.clone()), ..Default::default() };
+        let twiins = Twiins::with_root(&system, root.clone());
+        let code = |failure: anyhow::Error| failure.downcast_ref::<UserError>().unwrap().code;
+
+        assert_eq!(code(twiins.add_profile(mixed_profile(&home)).unwrap_err()), "error_mixed_folders");
+        twiins.add_profile(new_profile("Personal")).unwrap();
+        let mixed = mixed_profile(&home);
+        assert_eq!(code(twiins.set_folders("personal", mixed.existing_data_dir.unwrap(), mixed.existing_config_dir).unwrap_err()), "error_mixed_folders");
+
+        let usual = NewProfile { existing_config_dir: None, ..mixed_profile(&home) };
+        assert_eq!(twiins.add_profile(usual).unwrap().config_dir, Some(home.join(".claude")));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_profile_that_already_mixes_folders_is_warned_about_even_when_closed() {
+        let root = temp_root("mixed-closed");
+        let home = root.join("home");
+        let system = FakeSystem { home: Some(home.clone()), ..Default::default() };
+        let twiins = Twiins::with_root(&system, root.clone());
+        add_mixed_profile(&twiins, &home);
+
+        let status = twiins.profiles().unwrap().remove(0);
+        assert_eq!((status.pid, status.needs_reopen, status.warnings.len()), (None, false, 1));
+        assert!(status.warnings[0].contains("Dock"), "{:?}", status.warnings);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    /// Profiles like this can no longer be made, but older versions of Twiins allowed them.
+    fn add_mixed_profile(twiins: &Twiins<&FakeSystem>, home: &Path) -> Profile {
+        let mixed = mixed_profile(home);
+        let profile = twiins.add_profile(new_profile(mixed.name)).unwrap();
+        let profile = Profile { data_dir: mixed.existing_data_dir.unwrap(), config_dir: mixed.existing_config_dir, created_folders: vec![], ..profile };
+        twiins.remove_profile(&profile.id).unwrap();
+        twiins.restore_profile(profile.clone()).unwrap();
+        profile
     }
 }

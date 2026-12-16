@@ -64,6 +64,22 @@ pub(crate) fn running_pid(
         .map(|process| process.pid)
 }
 
+/// The profile's own copy running on a folder that is not the profile's.
+pub(crate) fn astray_pid(profile: &Profile, recipe: &Recipe, copy: &Path, processes: &[Process]) -> Option<i32> {
+    let template = data_dir_template(recipe)?;
+    let flag_prefix = template.split("{data_dir}").next().unwrap_or("");
+    let own_argument = render(template, profile);
+    let copy = copy.to_string_lossy();
+    processes
+        .iter()
+        .find(|process| {
+            let Some(arguments) = process.command.strip_prefix(&*copy) else { return false };
+            let names_a_folder = arguments.starts_with(' ') && arguments.contains(flag_prefix);
+            arguments.is_empty() || (names_a_folder && !contains_whole_argument(arguments, &own_argument))
+        })
+        .map(|process| process.pid)
+}
+
 pub(crate) fn started_without_own_folder(recipe: &Recipe, pid: i32, processes: &[Process]) -> bool {
     let Some(template) = data_dir_template(recipe) else { return false };
     let flag_prefix = template.split("{data_dir}").next().unwrap_or("");

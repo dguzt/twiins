@@ -36,6 +36,7 @@
   "error_keychain_refused": "Twiins no pudo dejar que {app} use el inicio de sesión guardado de Claude, así que macOS puede pedirte la contraseña al abrirlo. Elige Permitir siempre ahí, o vuelve a abrir la cuenta para intentarlo de nuevo.",
   "error_links_refused": "Tu Mac no permitió que Twiins gestione los enlaces de inicio de sesión. Prueba el interruptor otra vez; si sigue fallando, cierra Twiins y vuelve a abrirlo.",
   "error_login_item": "Twiins no pudo cambiar esa opción. Abre Ajustes del Sistema, General, Ítems de inicio, y añade o quita Twiins allí.",
+  "error_mixed_folders": "La carpeta de datos original de {app} solo funciona con sus ajustes originales. Elige una carpeta de datos propia para esta cuenta o conserva la cuenta original como está.",
   "error_no_default_folder": "Twiins no sabe dónde guarda {app} sus datos, así que no puede conservar el actual. Añade un perfil nuevo.",
   "error_not_tested": "{app} todavía no se ha probado con Twiins, así que no se puede añadir. Elige una app marcada como Lista.",
   "error_not_twiins_folders": "{name} usa carpetas que Twiins no creó, así que Twiins no las vaciará. Quita el perfil y agrega uno nuevo.",
@@ -116,9 +117,11 @@
   "use_current_detail": "Deja tu sesión y tus ajustes exactamente donde están.",
   "version_detail": "Twiins nunca se conecta a internet por su cuenta. El botón abre la página de descargas en tu navegador.",
   "version_title": "Twiins {version}",
+  "warning_mixed_folders": "Desde el Dock, {app} se abre con los ajustes y el historial de la cuenta original. Abre esta cuenta siempre desde Twiins.",
   "warning_opened_outside": "Se abrió fuera de Twiins, así que usa las habilidades y el historial de otra cuenta. Vuelve a abrirlo aquí.",
   "warning_outdated": "Sigue con {app} {version}. Vuelve a abrirlo para usar la versión nueva.",
   "warning_same_account": "Tiene la misma cuenta que {other}.",
   "warning_update_waiting": "{app} tiene una actualización lista. Cierra todas las ventanas de {app} para que se instale.",
+  "warning_wrong_folder": "Se abrió desde el Dock con los datos de otra cuenta. Vuelve a abrirla aquí. Lo que hiciste en esa ventana se queda en la otra cuenta.",
   "window_title": "Perfiles"
 }

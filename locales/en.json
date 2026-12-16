@@ -36,6 +36,7 @@
   "error_keychain_refused": "Twiins couldn't let {app} use Claude's saved sign-in, so macOS may ask for your password when it opens. Choose Always Allow there, or open the account again to retry.",
   "error_links_refused": "Your Mac didn't let Twiins handle sign-in links. Try the switch again; if it keeps failing, quit Twiins and open it again.",
   "error_login_item": "Twiins couldn't change that option. Open System Settings, then General, then Login Items, and add or remove Twiins there.",
+  "error_mixed_folders": "{app}'s original data folder only works with its original settings. Choose a data folder of its own for this account, or keep the original account as it is.",
   "error_no_default_folder": "Twiins doesn't know where {app} keeps its data, so it can't keep your current one. Add a new profile instead.",
   "error_not_tested": "{app} hasn't been tested with Twiins yet, so it can't be added. Choose an app marked Ready.",
   "error_not_twiins_folders": "{name} uses folders that Twiins didn't create, so Twiins won't empty them. Remove the profile and add a new one instead.",
@@ -116,9 +117,11 @@
   "use_current_detail": "Keeps its sign-in and settings exactly where they are.",
   "version_detail": "Twiins never goes online by itself. The button opens the downloads page in your browser.",
   "version_title": "Twiins {version}",
+  "warning_mixed_folders": "From the Dock, {app} opens with the original account's settings and history. Always open this account from Twiins.",
   "warning_opened_outside": "Opened outside Twiins, so it's using another account's skills and history. Reopen it here.",
   "warning_outdated": "Still running {app} {version}. Reopen it to use the new version.",
   "warning_same_account": "Signed in to the same account as {other}.",
   "warning_update_waiting": "{app} has an update ready. Close every {app} window so it can install.",
+  "warning_wrong_folder": "Opened from the Dock with another account's data. Reopen it here. Anything you did in that window stays in the other account.",
   "window_title": "Profiles"
 }

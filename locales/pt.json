@@ -36,6 +36,7 @@
   "error_keychain_refused": "O Twiins não conseguiu deixar o {app} usar o login salvo do Claude, então o macOS pode pedir sua senha ao abri-lo. Escolha Sempre Permitir ali, ou abra a conta de novo para tentar outra vez.",
   "error_links_refused": "O Mac não deixou o Twiins cuidar dos links de login. Tente a chave de novo; se continuar falhando, saia do Twiins e abra-o outra vez.",
   "error_login_item": "O Twiins não conseguiu mudar essa opção. Abra Ajustes do Sistema, Geral, Itens de Início, e adicione ou remova o Twiins ali.",
+  "error_mixed_folders": "A pasta de dados original do {app} só funciona com as configurações originais. Escolha uma pasta de dados própria para esta conta ou mantenha a conta original como está.",
   "error_no_default_folder": "O Twiins não sabe onde o {app} guarda seus dados, então não pode manter o atual. Adicione um perfil novo.",
   "error_not_tested": "O {app} ainda não foi testado com o Twiins, então não pode ser adicionado. Escolha um app marcado como Pronto.",
   "error_not_twiins_folders": "{name} usa pastas que o Twiins não criou, por isso o Twiins não as esvazia. Remova o perfil e adicione um novo.",
@@ -116,9 +117,11 @@
   "use_current_detail": "Mantém seu login e suas configurações exatamente onde estão.",
   "version_detail": "O Twiins nunca se conecta à internet sozinho. O botão abre a página de downloads no seu navegador.",
   "version_title": "Twiins {version}",
+  "warning_mixed_folders": "Pelo Dock, o {app} abre com as configurações e o histórico da conta original. Abra esta conta sempre pelo Twiins.",
   "warning_opened_outside": "Foi aberto fora do Twiins, por isso usa as habilidades e o histórico de outra conta. Reabra aqui.",
   "warning_outdated": "Ainda está no {app} {version}. Reabra para usar a nova versão.",
   "warning_same_account": "Está com a mesma conta que {other}.",
   "warning_update_waiting": "O {app} tem uma atualização pronta. Feche todas as janelas do {app} para que seja instalada.",
+  "warning_wrong_folder": "Foi aberta pelo Dock com os dados de outra conta. Reabra aqui. O que você fez naquela janela fica na outra conta.",
   "window_title": "Perfis"
 }
