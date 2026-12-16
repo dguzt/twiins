@@ -1,6 +1,6 @@
 //! The menu bar item: one row per profile plus a few app-wide actions.
 use crate::actions::{self, twiins};
-use crate::{helper, update, window};
+use crate::{commands, update, window};
 use std::sync::Mutex;
 use std::time::Duration;
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
@@ -29,7 +29,7 @@ impl MenuContent {
     fn current(app: &AppHandle) -> Self {
         MenuContent {
             profiles: twiins().profiles().unwrap_or_default(),
-            links_on: helper::links_handled_by_twiins(app),
+            links_on: twiins().links_come_to_twiins().unwrap_or(false),
             texts: twiins().texts().unwrap_or_default(),
             front_pid: twiins().front_window_pid(),
             update: update::available_version(app),
@@ -49,7 +49,7 @@ impl MenuContent {
         let rows: Vec<String> = self
             .profiles
             .iter()
-            .map(|p| format!("{}|{}|{}|{}", p.profile.id, p.profile.name, p.profile.colour, p.pid.is_some()))
+            .map(|p| format!("{}|{}|{}|{}|{}", p.profile.id, p.profile.name, p.profile.colour, p.pid.is_some(), p.needs_reopen))
             .collect();
         format!("{}#{}#{}#{:?}#{:?}", rows.join(","), self.links_on, self.text("tray_quit"), self.front_profile_label(), self.update)
     }
@@ -60,7 +60,11 @@ impl MenuContent {
             menu.append(&MenuItem::with_id(app, "none", self.text("tray_no_profiles"), false, None::<&str>)?)?;
         }
         for status in &self.profiles {
-            let state = if status.pid.is_some() { format!("   — {}", self.text("tray_open_suffix")) } else { String::new() };
+            let state = match (status.needs_reopen, status.pid) {
+                (true, _) => format!("   — {}", self.text("tray_reopen_suffix")),
+                (false, Some(_)) => format!("   — {}", self.text("tray_open_suffix")),
+                (false, None) => String::new(),
+            };
             let label = format!("{} {} ({}){}", colour_dot(&status.profile.colour), status.profile.name, status.app_name, state);
             let id = format!("{OPEN_PREFIX}{}", status.profile.id);
             menu.append(&MenuItem::with_id(app, id, label, true, None::<&str>)?)?;
@@ -78,8 +82,14 @@ impl MenuContent {
     }
 }
 
+/// Reads the current state on the calling thread, which must not be the main one, and draws on the main thread.
 pub fn refresh(app: &AppHandle) {
     let content = MenuContent::current(app);
+    let for_main_thread = app.clone();
+    let _ = app.run_on_main_thread(move || show(&for_main_thread, &content));
+}
+
+fn show(app: &AppHandle, content: &MenuContent) {
     let fingerprint = content.fingerprint();
     let last = app.state::<LastMenu>();
     let mut last = last.0.lock().unwrap();
@@ -99,17 +109,23 @@ fn handle_click(app: &AppHandle, id: &str) {
         "quit" => app.exit(0),
         "manage" => window::show_profiles(app),
         "update" => update::install(app),
-        "links" => {
-            let turn_on = !helper::links_handled_by_twiins(app);
-            let _ = actions::set_link_handling(app, turn_on);
-        }
-        other => {
-            if let Some(profile_id) = other.strip_prefix(OPEN_PREFIX) {
-                let _ = actions::open_profile(app, profile_id);
-            }
+        _ => {
+            let (app, id) = (app.clone(), id.to_string());
+            std::thread::spawn(move || {
+                if let Err(problem) = change_from_menu(&app, &id) {
+                    commands::show_problem(&app, problem);
+                }
+                refresh(&app);
+            });
         }
     }
-    refresh(app);
+}
+
+fn change_from_menu(app: &AppHandle, id: &str) -> anyhow::Result<()> {
+    match id.strip_prefix(OPEN_PREFIX) {
+        Some(profile_id) => actions::open_profile(profile_id),
+        None => actions::set_link_handling(app, !twiins().links_come_to_twiins()?),
+    }
 }
 
 pub fn install(app: &App) -> tauri::Result<()> {
@@ -123,7 +139,6 @@ pub fn install(app: &App) -> tauri::Result<()> {
         .show_menu_on_left_click(true)
         .on_menu_event(|app, event| handle_click(app, event.id().as_ref()))
         .build(app)?;
-    refresh(handle);
     Ok(())
 }
 
@@ -137,8 +152,7 @@ pub fn keep_fresh(handle: AppHandle) {
                 continue;
             }
             last_front = front;
-            let for_main_thread = handle.clone();
-            let _ = handle.run_on_main_thread(move || refresh(&for_main_thread));
+            refresh(&handle);
         }
     });
 }

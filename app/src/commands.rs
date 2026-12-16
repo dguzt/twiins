@@ -1,10 +1,11 @@
 //! What the profiles window can ask for.
 use crate::actions::{self, twiins};
-use crate::{helper, icons, login, report, tray};
+use crate::{icons, login, report, tray, window};
 use std::path::PathBuf;
 use std::process::Command;
+use std::sync::Mutex;
 use std::time::Duration;
-use tauri::AppHandle;
+use tauri::{AppHandle, Manager};
 use twiins_core::i18n::{self, Texts, LANGUAGES};
 use twiins_core::profile::Profile;
 use twiins_core::{Carry, LeftBehind, NewProfile, ProfileStatus, SupportedApp};
@@ -28,6 +29,7 @@ pub struct Overview {
     languages: [&'static str; 3],
     version: &'static str,
     releases_url: Option<String>,
+    problem: Option<Problem>,
 }
 
 const REPOSITORY: &str = env!("CARGO_PKG_REPOSITORY");
@@ -39,16 +41,21 @@ fn releases_url() -> Option<String> {
     (!REPOSITORY.is_empty()).then(|| format!("{REPOSITORY}/releases"))
 }
 
-fn refresh_tray(handle: &AppHandle) {
-    let for_main_thread = handle.clone();
-    let _ = handle.run_on_main_thread(move || tray::refresh(&for_main_thread));
-}
-
 /// What the window shows when something fails: a message in the user's language and a code for reports.
 #[derive(serde::Serialize)]
 pub struct Problem {
     code: &'static str,
     message: String,
+}
+
+/// Something that failed from the menu bar, waiting for the window to show it.
+#[derive(Default)]
+pub struct PendingProblem(Mutex<Option<Problem>>);
+
+pub fn show_problem(handle: &AppHandle, error: anyhow::Error) {
+    *handle.state::<PendingProblem>().0.lock().unwrap() = Some(explain(error));
+    let for_main_thread = handle.clone();
+    let _ = handle.run_on_main_thread(move || window::show_profiles(&for_main_thread));
 }
 
 fn explain(error: anyhow::Error) -> Problem {
@@ -57,14 +64,14 @@ fn explain(error: anyhow::Error) -> Problem {
     Problem { code, message }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn overview(handle: AppHandle) -> Result<Overview, Problem> {
     let twiins = twiins();
     let apps = twiins.supported_apps().map_err(explain)?;
     Ok(Overview {
         profiles: twiins.profiles().map_err(explain)?,
         apps: apps.into_iter().map(|app| AppCard { icon: icons::data_url(&app), app }).collect(),
-        links_on: helper::links_handled_by_twiins(&handle),
+        links_on: twiins.links_come_to_twiins().unwrap_or(false),
         start_at_login: login::is_on(),
         texts: twiins.texts().map_err(explain)?,
         language: twiins.language().map_err(explain)?,
@@ -72,10 +79,11 @@ pub fn overview(handle: AppHandle) -> Result<Overview, Problem> {
         languages: LANGUAGES,
         version: env!("CARGO_PKG_VERSION"),
         releases_url: releases_url(),
+        problem: handle.state::<PendingProblem>().0.lock().unwrap().take(),
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn add_profile(
     handle: AppHandle,
     app_id: String,
@@ -101,81 +109,81 @@ pub fn add_profile(
     Ok(())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn remove_profile(handle: AppHandle, id: String) -> Result<Profile, Problem> {
     let removed = twiins().remove_profile(&id).map_err(explain)?;
     tray::refresh(&handle);
     Ok(removed)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn space() -> Result<Vec<LeftBehind>, Problem> {
     twiins().space().map_err(explain)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn restore_removed(handle: AppHandle, id: String) -> Result<Profile, Problem> {
     let restored = twiins().restore_removed(&id).map_err(explain)?;
     tray::refresh(&handle);
     Ok(restored)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn free_space(id: String) -> Result<(), Problem> {
     twiins().free_space(&id).map_err(explain)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn restore_profile(handle: AppHandle, profile: Profile) -> Result<(), Problem> {
     twiins().restore_profile(profile).map_err(explain)?;
     tray::refresh(&handle);
     Ok(())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn open_profile(handle: AppHandle, id: String) -> Result<(), Problem> {
-    actions::open_profile(&handle, &id).map_err(explain)?;
+    actions::open_profile(&id).map_err(explain)?;
     tray::refresh(&handle);
     Ok(())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn set_link_handling(handle: AppHandle, on: bool) -> Result<(), Problem> {
     actions::set_link_handling(&handle, on).map_err(explain)?;
     tray::refresh(&handle);
     Ok(())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn set_language(handle: AppHandle, language: Option<String>) -> Result<(), Problem> {
     twiins().set_language(language).map_err(explain)?;
     tray::refresh(&handle);
     Ok(())
 }
 
-#[tauri::command]
-pub fn problem_report(handle: AppHandle, code: String) -> String {
-    report::build(&handle, &code)
+#[tauri::command(async)]
+pub fn problem_report(code: String) -> String {
+    report::build(&code)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn edit_profile(handle: AppHandle, id: String, name: String, colour: String) -> Result<(), Problem> {
     twiins().edit_profile(&id, &name, &colour).map_err(explain)?;
     tray::refresh(&handle);
     Ok(())
 }
 
-#[tauri::command]
-pub fn health_check(handle: AppHandle) -> Result<Vec<String>, Problem> {
-    actions::health(&handle).map_err(explain)
+#[tauri::command(async)]
+pub fn health_check() -> Result<Vec<String>, Problem> {
+    actions::health().map_err(explain)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn set_start_at_login(on: bool) -> Result<(), Problem> {
     login::set(on).map_err(explain)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn set_profile_folders(handle: AppHandle, id: String, data_dir: PathBuf, config_dir: Option<PathBuf>) -> Result<(), Problem> {
     twiins().set_folders(&id, data_dir, config_dir).map_err(explain)?;
     tray::refresh(&handle);
@@ -189,7 +197,7 @@ pub fn choose_folder(prompt: String) -> Option<String> {
     (output.status.success() && !folder.is_empty()).then_some(folder)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn sessions_to_carry(id: String) -> Result<Option<Carry>, Problem> {
     twiins().sessions_to_carry(&id).map_err(explain)
 }
@@ -197,15 +205,16 @@ pub fn sessions_to_carry(id: String) -> Result<Option<Carry>, Problem> {
 #[tauri::command(async)]
 pub fn reopen_profile(handle: AppHandle, id: String) -> Result<(), Problem> {
     twiins().carry_sessions(&id).map_err(explain)?;
-    twiins().quit(&id).map_err(explain)?;
-    for _ in 0..CLOSING_CHECKS {
-        if !twiins().is_running(&id).map_err(explain)? {
-            break;
+    if let Some(pid) = twiins().quit(&id).map_err(explain)? {
+        for _ in 0..CLOSING_CHECKS {
+            if twiins().has_ended(pid) {
+                break;
+            }
+            std::thread::sleep(CLOSING_CHECK_EVERY);
         }
-        std::thread::sleep(CLOSING_CHECK_EVERY);
     }
-    actions::open_profile(&handle, &id).map_err(explain)?;
-    refresh_tray(&handle);
+    actions::open_profile(&id).map_err(explain)?;
+    tray::refresh(&handle);
     Ok(())
 }
 
@@ -214,12 +223,12 @@ pub fn back_up_profile(id: String, destination: PathBuf) -> Result<PathBuf, Prob
     twiins().back_up(&id, &destination).map_err(explain)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn start_over(id: String) -> Result<(), Problem> {
     twiins().start_over(&id).map_err(explain)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn open_releases() {
     if let Some(url) = releases_url() {
         let _ = Command::new("/usr/bin/open").arg(url).status();

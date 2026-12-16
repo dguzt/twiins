@@ -1,12 +1,9 @@
-use anyhow::{anyhow, bail, Context, Result};
+use anyhow::{anyhow, Result};
 use clap::{Parser, Subcommand};
 use std::path::PathBuf;
-use std::process::Command;
+use twiins_core::links::LinkWatch;
 use twiins_core::system::MacOs;
 use twiins_core::{NewProfile, Twiins};
-
-const HELPER_APP: &str = "Twiins Link Helper.app";
-const HELPER_BINARY: &str = "Contents/MacOS/twiins-link-helper";
 
 #[derive(Parser)]
 #[command(name = "twiins", version, about = "Run several copies of one desktop app, each with its own account")]
@@ -97,38 +94,6 @@ fn megabytes(bytes: u64) -> String {
     format!("{:.1} MB", bytes as f64 / 1_000_000.0)
 }
 
-fn helper_binary() -> Result<PathBuf> {
-    if let Some(path) = std::env::var_os("TWIINS_LINK_HELPER") {
-        return Ok(PathBuf::from(path));
-    }
-    let exe = std::env::current_exe()?.canonicalize()?;
-    let dir = exe.parent().ok_or_else(|| anyhow!("no folder for the twiins binary"))?;
-    let beside_tool = dir.join("twiins-link-helper");
-    if beside_tool.is_file() {
-        return Ok(beside_tool);
-    }
-    let candidates = [
-        dir.join(HELPER_APP),
-        dir.join("../Helpers").join(HELPER_APP),
-        dir.join("../Resources").join(HELPER_APP),
-        dir.join("../../helper/build").join(HELPER_APP),
-    ];
-    candidates
-        .iter()
-        .map(|app| app.join(HELPER_BINARY))
-        .find(|binary| binary.is_file())
-        .ok_or_else(|| anyhow!("The Twiins link helper was not found next to the twiins tool"))
-}
-
-fn run_helper(argument: &str) -> Result<String> {
-    let output = Command::new(helper_binary()?).arg(argument).output().context("running the link helper")?;
-    let text = String::from_utf8_lossy(&output.stdout).trim().to_string();
-    if !output.status.success() {
-        bail!("{}", if text.is_empty() { "The link helper failed".to_string() } else { text });
-    }
-    Ok(text)
-}
-
 fn main() -> Result<()> {
     let cli = Cli::parse();
     let twiins = Twiins::new(MacOs);
@@ -215,9 +180,7 @@ fn main() -> Result<()> {
         }
         Cmd::Open { id } => {
             let profile = twiins.open(&id)?;
-            if twiins.links_claimed()? {
-                let _ = run_helper("--register");
-            }
+            let _ = twiins.keep_links(&mut LinkWatch::default());
             println!("Opened '{}'", profile.name);
         }
         Cmd::Edit { id, name, colour } => {
@@ -236,14 +199,15 @@ fn main() -> Result<()> {
         }
         Cmd::Links { action } => match action {
             LinksCmd::Claim => {
-                println!("{}", run_helper("--register")?);
-                twiins.set_links_claimed(true)?;
+                twiins.set_link_routing(true)?;
+                println!("Sign-in links now come to Twiins");
             }
             LinksCmd::Release => {
-                println!("{}", run_helper("--restore")?);
-                twiins.set_links_claimed(false)?;
+                twiins.set_link_routing(false)?;
+                println!("Sign-in links go straight to their apps again");
             }
-            LinksCmd::Status => println!("{}", run_helper("--status")?),
+            LinksCmd::Status if twiins.links_come_to_twiins()? => println!("Sign-in links come to Twiins"),
+            LinksCmd::Status => println!("Sign-in links go straight to their apps"),
         },
     }
     Ok(())

@@ -20,12 +20,37 @@ pub struct Profile {
     pub created_folders: Vec<PathBuf>,
 }
 
+/// Whether sign-in links come to Twiins. `Automatic` turns them on with the second account.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum LinkRouting {
+    #[default]
+    Automatic,
+    On,
+    Off,
+}
+
+/// Older versions kept a yes or no, where no also meant never chosen.
+fn link_routing<'de, D: serde::Deserializer<'de>>(source: D) -> Result<LinkRouting, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Stored {
+        Older(bool),
+        Current(LinkRouting),
+    }
+    Ok(match Stored::deserialize(source)? {
+        Stored::Older(true) => LinkRouting::On,
+        Stored::Older(false) => LinkRouting::Automatic,
+        Stored::Current(routing) => routing,
+    })
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
 pub struct ProfileFile {
     #[serde(default)]
     pub profiles: Vec<Profile>,
-    #[serde(default)]
-    pub links_claimed: bool,
+    #[serde(default, alias = "links_claimed", deserialize_with = "link_routing")]
+    pub link_routing: LinkRouting,
     #[serde(default)]
     pub language: Option<String>,
     /// Profiles taken off the list whose folders Twiins made are still on disk.
@@ -119,7 +144,7 @@ mod tests {
     fn save_then_load_round_trips() {
         let dir = std::env::temp_dir().join(format!("twiins-test-{}", std::process::id()));
         let path = dir.join("profiles.json");
-        let file = ProfileFile { profiles: vec![profile("work")], links_claimed: true, language: Some("pt".into()), removed: vec![profile("old")] };
+        let file = ProfileFile { profiles: vec![profile("work")], link_routing: LinkRouting::Off, language: Some("pt".into()), removed: vec![profile("old")] };
         save(&path, &file).unwrap();
         match load(&path).unwrap() {
             Loaded::Ok(loaded) => assert_eq!(loaded, file),
@@ -139,5 +164,13 @@ mod tests {
             _ => panic!("expected damaged"),
         }
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn the_choice_about_links_survives_from_older_versions() {
+        let read = |text: &str| serde_json::from_str::<ProfileFile>(text).unwrap().link_routing;
+        assert_eq!(read(r#"{"links_claimed":true}"#), LinkRouting::On);
+        assert_eq!(read(r#"{"links_claimed":false}"#), LinkRouting::Automatic);
+        assert_eq!(read("{}"), LinkRouting::Automatic);
     }
 }

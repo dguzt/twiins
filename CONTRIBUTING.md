@@ -59,12 +59,13 @@ A new profile called Acme gets two folders of its own, beside Claude's usual one
 - `~/.local/bin/claude-acme` opens Claude Code on `~/.claude-acme`. Plain `claude` stays as it was. Twiins never overwrites a file it did not write there.
 - A profile made from your current install, or from folders you already have, uses them as they are: never moved, deleted or written into.
 - A copy starts with `Contents/MacOS/twiins-launch`, a script that opens Claude's own executable with the profile's `--user-data-dir` and `CLAUDE_CONFIG_DIR`, so it opens on the right account from the Dock or Finder too.
+- The installed Claude always uses `Claude` and `~/.claude`. A profile cannot pair Claude's usual data folder with other settings; ones made by older versions keep working from Twiins, with a warning.
 - Removing a profile only takes it off the list. Settings › Space can restore it or move its folders to the Trash after a warning. Twiins never deletes a folder outright.
 - Twiins' own folder, `~/Library/Application Support/Twiins`, keeps only what it can make again: the app copies, the certificate that signs them and the list of profiles.
 
 ## Sign-in links
 
-With several Claude windows open, macOS gives a sign-in link to one of them, often the wrong one. With "Send sign-in links to the right profile" on, the helper receives `claude://` links. With one profile open the link goes straight to it; with several, Twiins asks which. Turning it off gives the links back to Claude.
+With several Claude windows open, macOS gives a sign-in link to one of them, often the wrong one. With "Send sign-in links to the right profile" on, the helper receives `claude://` links. It comes on with the second account, unless the person switched it off. Claude takes the links back every time it starts, so Twiins checks every few seconds and recovers them while it is running. With one profile open the link goes straight to it; with several, Twiins asks which. Turning it off gives the links back to Claude.
 
 ## Command line
 
@@ -96,9 +97,9 @@ With several Claude windows open, macOS gives a sign-in link to one of them, oft
 
 ## Known technical limits
 
-- Copies are signed on your Mac only. After Claude updates, Twiins remakes a copy the next time that account opens, which takes a few seconds.
+- Copies are signed on your Mac only. After Claude updates, Twiins remakes each copy in the background once it is closed, which takes a few seconds.
 - A copy cannot use passkeys, security keys or Microsoft sign-in, which need Anthropic's signature.
-- A copy opened from the Dock or Finder runs the Claude version it was made from until Twiins remakes it, the next time that account opens from Twiins.
+- A copy opened from the Dock or Finder runs the Claude version it was made from until it closes and Twiins, if it is running, remakes it.
 
 ## Reporting a problem
 

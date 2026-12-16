@@ -3,6 +3,7 @@ pub mod app_copy;
 pub mod app_state;
 pub mod error;
 pub mod i18n;
+pub mod links;
 pub mod matching;
 pub mod profile;
 pub mod recipe;
@@ -13,7 +14,8 @@ use anyhow::{Context, Result};
 use error::UserError;
 use app_copy::AppCopy;
 use app_state::AppState;
-use profile::{Loaded, Profile, ProfileFile};
+use links::LinkWatch;
+use profile::{LinkRouting, Loaded, Profile, ProfileFile};
 use recipe::{Recipe, Strategy};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
@@ -291,14 +293,38 @@ impl<S: System> Twiins<S> {
         Ok(apps)
     }
 
-    pub fn links_claimed(&self) -> Result<bool> {
-        Ok(self.load()?.links_claimed)
+    pub fn links_come_to_twiins(&self) -> Result<bool> {
+        self.system.links_come_to_twiins()
     }
 
-    pub fn set_links_claimed(&self, claimed: bool) -> Result<()> {
+    /// The person's own choice, which from then on replaces the automatic one.
+    pub fn set_link_routing(&self, on: bool) -> Result<()> {
+        self.system.route_links(on)?;
         self.change(|file| {
-            file.links_claimed = claimed;
+            file.link_routing = if on { LinkRouting::On } else { LinkRouting::Off };
             Ok(())
+        })
+    }
+
+    /// Puts sign-in links where they should go when they have drifted. Meant to be called every few seconds.
+    pub fn keep_links(&self, watch: &mut LinkWatch) -> Result<()> {
+        let wanted = self.wants_links()?;
+        if self.system.links_come_to_twiins()? == wanted {
+            watch.all_is_well();
+        } else if watch.may_claim() {
+            self.system.route_links(wanted)?;
+        }
+        Ok(())
+    }
+
+    fn wants_links(&self) -> Result<bool> {
+        let file = self.load()?;
+        let recipes = self.recipes()?;
+        let takes_links = |profile: &&Profile| recipes.iter().any(|recipe| recipe.id == profile.app && !recipe.links.schemes.is_empty());
+        Ok(match file.link_routing {
+            LinkRouting::On => true,
+            LinkRouting::Off => false,
+            LinkRouting::Automatic => file.profiles.iter().filter(takes_links).count() > 1,
         })
     }
 
@@ -837,7 +863,7 @@ impl<S: System> Twiins<S> {
         Ok((recipe, app))
     }
 
-    /// Every reason a profile would fail to open right now. Empty means all is well.
+    /// Every reason a profile would fail to open or to sign in right now. Empty means all is well.
     pub fn health(&self) -> Result<Vec<UserError>> {
         let mut problems: Vec<UserError> = Vec::new();
         for profile in &self.load()?.profiles {
@@ -846,6 +872,9 @@ impl<S: System> Twiins<S> {
             if !problems.contains(&problem) {
                 problems.push(problem);
             }
+        }
+        if self.wants_links()? && !self.system.links_come_to_twiins()? {
+            problems.push(UserError::new("health_links_taken"));
         }
         Ok(problems)
     }
@@ -967,7 +996,7 @@ fn expand_home(path: &str, home: &Path) -> PathBuf {
 mod tests {
     use super::*;
     use crate::system::Process;
-    use std::cell::RefCell;
+    use std::cell::{Cell, RefCell};
     use std::collections::BTreeMap;
 
     #[derive(Default)]
@@ -984,6 +1013,9 @@ mod tests {
         keychain_shares: RefCell<Vec<(String, PathBuf, String)>>,
         keychain_refused: bool,
         copying_fails: bool,
+        links_held: Cell<bool>,
+        links_always_lost: bool,
+        link_changes: RefCell<Vec<bool>>,
         home: Option<PathBuf>,
         trashed: RefCell<Vec<PathBuf>>,
     }
@@ -1040,6 +1072,14 @@ mod tests {
             Ok(())
         }
         fn register_app(&self, _app_path: &Path) {}
+        fn links_come_to_twiins(&self) -> Result<bool> {
+            Ok(self.links_held.get())
+        }
+        fn route_links(&self, to_twiins: bool) -> Result<()> {
+            self.link_changes.borrow_mut().push(to_twiins);
+            self.links_held.set(to_twiins && !self.links_always_lost);
+            Ok(())
+        }
         fn share_keychain_items(&self, service: &str, copy: &InstalledApp, prompt: &system::KeychainPrompt) -> Result<()> {
             if self.keychain_refused {
                 return Err(UserError::new("error_keychain_refused").into());
@@ -1194,7 +1234,7 @@ mod tests {
 
     #[test]
     fn health_check_names_each_profile_that_cannot_open() {
-        let system = FakeSystem::default();
+        let system = FakeSystem { links_held: Cell::new(true), ..Default::default() };
         let root = temp_root("health");
         let twiins = Twiins::with_root(&system, root.clone());
         let personal = twiins.add_profile(new_profile("Personal")).unwrap();
@@ -1935,5 +1975,78 @@ mod tests {
         twiins.remove_profile(&profile.id).unwrap();
         twiins.restore_profile(profile.clone()).unwrap();
         profile
+    }
+
+    #[test]
+    fn sign_in_links_come_to_twiins_once_there_are_two_accounts_and_go_back_with_one() {
+        let root = temp_root("links-second-account");
+        let system = FakeSystem::default();
+        let twiins = Twiins::with_root(&system, root.clone());
+        let mut watch = LinkWatch::default();
+        twiins.adopt("claude", "Work", "blue").unwrap();
+        twiins.keep_links(&mut watch).unwrap();
+        assert!(system.link_changes.borrow().is_empty());
+
+        twiins.add_profile(new_profile("Personal")).unwrap();
+        twiins.keep_links(&mut watch).unwrap();
+        twiins.keep_links(&mut watch).unwrap();
+        assert_eq!(*system.link_changes.borrow(), vec![true]);
+
+        twiins.remove_profile("personal").unwrap();
+        twiins.keep_links(&mut watch).unwrap();
+        assert_eq!(*system.link_changes.borrow(), vec![true, false]);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn switching_sign_in_links_off_is_respected() {
+        let root = temp_root("links-off");
+        let system = FakeSystem::default();
+        let twiins = Twiins::with_root(&system, root.clone());
+        twiins.adopt("claude", "Work", "blue").unwrap();
+        twiins.add_profile(new_profile("Personal")).unwrap();
+        twiins.set_link_routing(true).unwrap();
+        twiins.set_link_routing(false).unwrap();
+
+        twiins.keep_links(&mut LinkWatch::default()).unwrap();
+
+        assert!(!system.links_held.get());
+        assert!(twiins.health().unwrap().is_empty());
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn links_the_app_takes_back_when_it_starts_are_recovered_every_time() {
+        let root = temp_root("links-recovered");
+        let system = FakeSystem::default();
+        let twiins = Twiins::with_root(&system, root.clone());
+        twiins.set_link_routing(true).unwrap();
+        let mut watch = LinkWatch::default();
+        for _ in 0..50 {
+            system.links_held.set(false);
+            twiins.keep_links(&mut watch).unwrap();
+            assert!(system.links_held.get());
+            for _ in 0..20 {
+                twiins.keep_links(&mut watch).unwrap();
+            }
+        }
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn links_another_app_never_lets_go_of_are_given_up_and_reported() {
+        let root = temp_root("links-lost");
+        let system = FakeSystem { links_always_lost: true, ..Default::default() };
+        let twiins = Twiins::with_root(&system, root.clone());
+        twiins.adopt("claude", "Work", "blue").unwrap();
+        twiins.add_profile(new_profile("Personal")).unwrap();
+        let mut watch = LinkWatch::default();
+        for _ in 0..500 {
+            twiins.keep_links(&mut watch).unwrap();
+        }
+        let tries = system.link_changes.borrow().len();
+        assert!((2..=20).contains(&tries), "{tries}");
+        assert_eq!(twiins.health().unwrap(), vec![UserError::new("health_links_taken")]);
+        std::fs::remove_dir_all(root).unwrap();
     }
 }

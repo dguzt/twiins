@@ -1,8 +1,6 @@
 //! A problem report the user can copy. It holds no names, folders or links.
 use crate::actions::twiins;
-use crate::helper;
 use std::process::Command;
-use tauri::AppHandle;
 
 fn macos_version() -> String {
     Command::new("/usr/bin/sw_vers")
@@ -12,7 +10,7 @@ fn macos_version() -> String {
         .unwrap_or_default()
 }
 
-pub fn build(app: &AppHandle, problem_code: &str) -> String {
+pub fn build(problem_code: &str) -> String {
     let twiins = twiins();
     let profiles = twiins.profiles().unwrap_or_default();
     let open_count = profiles.iter().filter(|profile| profile.pid.is_some()).count();
@@ -29,7 +27,7 @@ pub fn build(app: &AppHandle, problem_code: &str) -> String {
         format!("Language: {}", twiins.language().unwrap_or("en")),
         format!("Problem: {problem_code}"),
         format!("Profiles: {} ({open_count} open)", profiles.len()),
-        format!("Link routing: {}", if helper::links_handled_by_twiins(app) { "on" } else { "off" }),
+        format!("Link routing: {}", if twiins.links_come_to_twiins().unwrap_or(false) { "on" } else { "off" }),
         format!("Apps: {}", apps.join(", ")),
     ]
     .join("\n")

@@ -336,7 +336,7 @@
 
   .pill:disabled { opacity: 0.6; }
   .field-hint { color: var(--danger); font-size: 12px; }
-  #message { display: flex; flex-direction: column; gap: 8px; }
+  #message { position: relative; margin: 6px 16px 8px; display: flex; flex-direction: column; gap: 8px; }
   .message-actions { display: flex; gap: 14px; }
   .message-actions button { border: 0; background: none; padding: 0; color: inherit; font-weight: 700; text-decoration: underline; }
   .toast {
@@ -399,14 +399,15 @@
     </button>
   </header>
 
-  <main id="profiles-view">
-    <div id="message" role="alert" hidden>
-      <span id="message-text"></span>
-      <div class="message-actions">
-        <button type="button" id="copy-details" data-t="copy_details"></button>
-        <button type="button" id="dismiss-message" data-t="dismiss"></button>
-      </div>
+  <div id="message" role="alert" hidden>
+    <span id="message-text"></span>
+    <div class="message-actions">
+      <button type="button" id="copy-details" data-t="copy_details"></button>
+      <button type="button" id="dismiss-message" data-t="dismiss"></button>
     </div>
+  </div>
+
+  <main id="profiles-view">
     <div class="toast" id="undo-toast" role="status" hidden>
       <span id="undo-text"></span>
       <button type="button" id="undo-button" data-t="undo"></button>
@@ -749,6 +750,7 @@ async function render() {
 
   renderStaticTexts(data);
   renderView();
+  if (data.problem) showError(data.problem);
   $("first-run").hidden = state.profiles.length > 0;
   $("profiles").innerHTML = state.profiles.map(profileRow).join("");
   renderAddFlow();
@@ -1029,6 +1031,7 @@ $("language").addEventListener("change", () => {
 const IDLE_REFRESH_EVERY = 4;
 let ticks = 0;
 render();
+window.addEventListener("focus", render);
 setInterval(() => {
   ticks += 1;
   const waitingForAnApp = state.opening.size > 0;

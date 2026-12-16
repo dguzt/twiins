@@ -2,12 +2,12 @@
 
 mod actions;
 mod commands;
-mod helper;
 mod icons;
 mod login;
 mod report;
 mod tray;
 mod update;
+mod upkeep;
 mod window;
 
 use tauri::RunEvent;
@@ -17,6 +17,8 @@ fn main() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(tray::LastMenu::default())
         .manage(update::Available::default())
+        .manage(upkeep::Links::default())
+        .manage(commands::PendingProblem::default())
         .invoke_handler(tauri::generate_handler![
             commands::overview,
             commands::add_profile,
@@ -50,6 +52,7 @@ fn main() {
             }
             tray::keep_fresh(app.handle().clone());
             update::watch(app.handle().clone());
+            upkeep::watch(app.handle().clone());
             Ok(())
         })
         .build(tauri::generate_context!())
