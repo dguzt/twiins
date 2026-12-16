@@ -1,6 +1,7 @@
 //! Compares copies of one conversation by the messages in them.
 use anyhow::{Context, Result};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
+use serde_json::Value;
 use std::collections::HashSet;
 use std::fs::File;
 use std::io::{BufRead, BufReader};
@@ -13,17 +14,13 @@ pub enum Comparison {
     /// The first copy has every message of the second, and more.
     FirstIsComplete,
     SecondIsComplete,
+    /// Also when the same message differs between them.
     EachHasItsOwn,
-}
-
-#[derive(Deserialize)]
-struct Line {
-    uuid: Option<String>,
 }
 
 #[derive(PartialEq, Eq, Hash)]
 enum Content {
-    Message(String),
+    Message(Value),
     /// Kept whole, so a copy is never taken for complete when part of the other could not be understood.
     Damaged(Vec<u8>),
 }
@@ -46,9 +43,9 @@ fn contents(path: &Path) -> Result<HashSet<Content>> {
         if line.trim_ascii().is_empty() {
             continue;
         }
-        match serde_json::from_slice::<Line>(&line) {
-            Ok(Line { uuid: Some(uuid) }) => found.insert(Content::Message(uuid)),
-            Ok(Line { uuid: None }) => false,
+        match serde_json::from_slice::<Value>(&line) {
+            Ok(message) if message.get("uuid").is_some_and(|uuid| !uuid.is_null()) => found.insert(Content::Message(message)),
+            Ok(_) => false,
             Err(_) => found.insert(Content::Damaged(line)),
         };
     }
@@ -93,6 +90,20 @@ mod tests {
     fn order_and_lines_that_are_not_messages_make_no_difference() {
         let summary = "{\"type\":\"summary\",\"summary\":\"Menu\"}\n";
         assert_eq!(comparing(&[ONE, TWO].concat(), &[summary, TWO, "\n", ONE].concat()), SameMessages);
+    }
+
+    #[test]
+    fn the_same_message_with_other_content_belongs_to_each_copy() {
+        let edited = "{\"uuid\":\"1\",\"type\":\"user\",\"message\":{\"content\":\"Menu\"}}\n";
+        assert_eq!(comparing(ONE, edited), EachHasItsOwn);
+        assert_eq!(comparing(&[ONE, TWO].concat(), edited), EachHasItsOwn);
+    }
+
+    #[test]
+    fn key_order_and_spacing_do_not_change_a_message() {
+        let first = r#"{"uuid":"1","message":{"role":"user","content":"Menu"}}"#;
+        let second = r#"{ "message": {"content": "Menu", "role": "user"}, "uuid": "1" }"#;
+        assert_eq!(comparing(first, second), SameMessages);
     }
 
     #[test]
