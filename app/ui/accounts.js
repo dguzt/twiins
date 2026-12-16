@@ -41,7 +41,7 @@ function status(p) {
 }
 
 function mainButton(p) {
-  const [action, label] = p.needs_reopen ? ["ask-reopen", t("reopen")] : fixFor(p) ? ["ask-fix", t("fix")] : ["open", p.pid ? t("show") : t("open")];
+  const [action, label] = fixFor(p) ? ["ask-fix", t("fix")] : p.needs_reopen ? ["ask-reopen", t("reopen")] : ["open", p.pid ? t("show") : t("open")];
   return html`<button type="button" class="button" data-do="${action}" data-id="${p.id}" data-key="main-${p.id}" aria-label="${label}: ${p.name}" ${isOpening(p) ? "disabled" : ""}>${label}</button>`;
 }
 
@@ -52,6 +52,7 @@ function menuItems(p) {
   const item = (action, label, style = "") => html`<button type="button" role="menuitem" class="item ${style}" data-do="${action}" data-id="${p.id}" data-key="${action}-${p.id}">${label}</button>`;
   return html`<div class="menu" role="menu">
     ${(p.needs_reopen || fixFor(p) === "warning_mixed_folders") && item("open", t(p.pid ? "show" : "open"))}
+    ${p.needs_reopen && fixFor(p) && item("ask-reopen", t("reopen"))}
     ${item("edit", t("edit"))}
     ${p.command && !p.command.usual && item("toggle-command", t(p.no_terminal_command || p.command.taken ? "command_create" : "command_remove"))}
     ${item("show-space", t("see_space"))}

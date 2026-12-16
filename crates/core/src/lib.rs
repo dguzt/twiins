@@ -451,18 +451,21 @@ impl<S: System> Twiins<S> {
                     warnings.push(UserError::new("warning_wrong_folder"));
                     needs_reopen = true;
                 }
+                let mixed = recipe.is_some_and(|recipe| self.mixes_folders(recipe, &profile.data_dir, profile.config_dir.as_deref()));
+                if mixed {
+                    warnings.push(UserError::new("warning_mixed_folders").with("app", &app_name));
+                }
                 if let (Some(recipe), Some(pid)) = (recipe, pid) {
                     if self.runs_with_another_accounts_settings(profile, recipe, pid, &processes) {
-                        warnings.push(UserError::new("warning_opened_outside").with("app", &app_name));
+                        if !mixed {
+                            warnings.push(UserError::new("warning_opened_outside").with("app", &app_name));
+                        }
                         needs_reopen = true;
                     }
                     if let Some(old) = version.and_then(|installed| states[index].outdated_version(pid, installed)) {
                         warnings.push(UserError::new("warning_outdated").with("app", &app_name).with("version", old));
                         needs_reopen = true;
                     }
-                }
-                if warnings.is_empty() && recipe.is_some_and(|recipe| self.mixes_folders(recipe, &profile.data_dir, profile.config_dir.as_deref())) {
-                    warnings.push(UserError::new("warning_mixed_folders").with("app", &app_name));
                 }
                 if warnings.is_empty() && !profile.adopted && !profile.data_dir.is_dir() {
                     warnings.push(UserError::new("warning_folder_missing"));
@@ -2110,6 +2113,25 @@ mod tests {
         let status = twiins.profiles().unwrap().remove(0);
         assert_eq!((status.pid, status.needs_reopen, status.warnings.len()), (None, false, 1));
         assert!(status.warnings[0].message.contains("Dock"), "{:?}", status.warnings);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn an_open_profile_that_mixes_folders_is_told_the_cause() {
+        let root = temp_root("mixed-open");
+        let home = root.join("home");
+        let system = FakeSystem {
+            home: Some(home.clone()),
+            processes: vec![Process { pid: 7, command: "/Applications/Claude.app/Contents/MacOS/Claude".into() }].into(),
+            ..Default::default()
+        };
+        let twiins = Twiins::with_root(&system, root.clone());
+        add_mixed_profile(&twiins, &home);
+
+        let status = twiins.profiles().unwrap().remove(0);
+
+        let codes: Vec<_> = status.warnings.iter().map(|warning| warning.code).collect();
+        assert_eq!((status.pid, status.needs_reopen, codes), (Some(7), true, vec!["warning_mixed_folders"]));
         std::fs::remove_dir_all(root).unwrap();
     }
 
