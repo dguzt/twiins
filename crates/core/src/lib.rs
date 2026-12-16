@@ -1,6 +1,7 @@
 pub mod account_folder;
 pub mod app_copy;
 pub mod app_state;
+pub mod conversation;
 pub mod discovery;
 pub mod error;
 pub mod i18n;
