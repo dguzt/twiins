@@ -30,6 +30,10 @@ pub struct Account {
     pub sessions: Vec<Session>,
     /// Seconds since 1970.
     pub last_used: Option<u64>,
+    /// The profile already signed in to this account.
+    pub profile: Option<String>,
+    /// The folder beside the usual one that holds most of its conversations, when any does.
+    pub settings_folder: Option<PathBuf>,
 }
 
 /// One entry in the list of sessions the app shows for an account.
@@ -49,7 +53,7 @@ pub struct SettingsFolder {
     pub path: PathBuf,
     /// `Studio` for `~/.claude-studio`. Absent for the usual folder.
     pub suggested_name: Option<String>,
-    /// The profile, kept or removed, that runs on this folder.
+    /// The profile that runs on this folder.
     pub profile: Option<String>,
     pub conversations: Vec<Conversation>,
     pub last_used: Option<u64>,
@@ -70,7 +74,8 @@ impl<S: System> Twiins<S> {
         let recipe = self.recipe(app)?;
         let notes = &recipe.account_folder;
         let known = self.load()?;
-        let profiles: Vec<&Profile> = known.profiles.iter().chain(&known.removed).filter(|profile| profile.app == app).collect();
+        let profiles: Vec<&Profile> = known.profiles.iter().filter(|profile| profile.app == app).collect();
+        let removed = known.removed.iter().filter(|profile| profile.app == app);
         let mut found = Discovery::default();
         if let (Some(usual), Some(conversations)) = (self.default_config_dir(&recipe), &notes.sessions_folder) {
             found.settings_folders = settings_folders(&usual, conversations, &profiles)?;
@@ -78,7 +83,10 @@ impl<S: System> Twiins<S> {
         if let (Some(usual), Some(records)) = (self.default_data_dir(&recipe), &notes.session_records) {
             found.accounts = accounts(&usual, records, &found.settings_folders, &mut found.unreadable)?;
             let mut listed = conversations_of(&found.accounts);
-            for profile in profiles.iter().filter(|profile| profile.data_dir != usual) {
+            for account in &mut found.accounts {
+                account.profile = profiles.iter().find(|p| app_state::read(&p.data_dir).account.as_ref() == Some(&account.id)).map(|p| p.id.clone());
+            }
+            for profile in profiles.iter().copied().chain(removed).filter(|profile| profile.data_dir != usual) {
                 listed.extend(conversations_of(&accounts(&profile.data_dir, records, &[], &mut found.unreadable)?));
             }
             for conversation in found.settings_folders.iter_mut().flat_map(|folder| &mut folder.conversations) {
@@ -111,11 +119,17 @@ fn accounts(data_dir: &Path, records: &str, folders: &[SettingsFolder], unreadab
         .into_iter()
         .map(|id| {
             let sessions = sessions(&data_dir.join(records).join(&id), folders, unreadable)?;
-            Ok(Account { signed_in: current.as_ref() == Some(&id), last_used: sessions.first().and_then(|s| s.last_used), id, sessions })
+            Ok(Account { signed_in: current.as_ref() == Some(&id), last_used: sessions.first().and_then(|s| s.last_used), id, profile: None, settings_folder: home_of(&sessions, folders), sessions })
         })
         .collect::<Result<Vec<_>>>()?;
     accounts.sort_by_key(|account| (!account.signed_in, Reverse(account.last_used)));
     Ok(accounts)
+}
+
+fn home_of(sessions: &[Session], folders: &[SettingsFolder]) -> Option<PathBuf> {
+    let held = |folder: &SettingsFolder| sessions.iter().filter(|session| session.files.iter().any(|file| file.starts_with(&folder.path))).count();
+    let beside = folders.iter().filter(|folder| folder.suggested_name.is_some() && folder.profile.is_none());
+    beside.map(|folder| (held(folder), folder)).filter(|(held, _)| *held > 0).max_by_key(|(held, _)| *held).map(|(_, folder)| folder.path.clone())
 }
 
 fn sessions(account: &Path, folders: &[SettingsFolder], unreadable: &mut Vec<PathBuf>) -> Result<Vec<Session>> {
@@ -324,7 +338,7 @@ mod tests {
         let mac = Mac::new();
         mac.sign_in("acct-new");
         let accounts = mac.discover().accounts;
-        assert_eq!(accounts, [Account { id: "acct-new".into(), signed_in: true, sessions: vec![], last_used: None }]);
+        assert_eq!(accounts, [Account { id: "acct-new".into(), signed_in: true, profile: None, settings_folder: None, sessions: vec![], last_used: None }]);
     }
 
     #[test]
@@ -422,7 +436,7 @@ mod tests {
     }
 
     #[test]
-    fn knows_which_settings_folders_belong_to_a_profile_kept_or_removed() {
+    fn a_removed_profile_leaves_its_settings_folder_free() {
         let mac = Mac::new();
         let twiins = mac.twiins();
         for name in ["Studio", "Garden"] {
@@ -436,7 +450,7 @@ mod tests {
         let found = mac.discover().settings_folders;
 
         let owners: Vec<_> = found.iter().map(|f| (f.suggested_name.as_deref().unwrap(), f.profile.as_deref())).collect();
-        assert_eq!(owners, [("Garden", Some("garden")), ("Studio", Some("studio")), ("Workshop", None)]);
+        assert_eq!(owners, [("Garden", None), ("Studio", Some("studio")), ("Workshop", None)]);
     }
 
     #[test]
@@ -470,5 +484,33 @@ mod tests {
         let before = everything(&mac.0);
         mac.discover();
         assert_eq!(everything(&mac.0), before);
+    }
+
+    #[test]
+    fn an_account_signed_in_to_a_profile_is_not_new() {
+        let mac = Mac::new();
+        mac.record("acct-studio", "local_a", r#"{"title":"Menu"}"#);
+        mac.record("acct-other", "local_b", r#"{"title":"Budget"}"#);
+        let new = crate::NewProfile { app: "claude", name: "Studio", colour: "blue", existing_data_dir: None, existing_config_dir: None };
+        let profile = mac.twiins().add_profile(new).unwrap();
+        std::fs::write(profile.data_dir.join("config.json"), r#"{"lastKnownAccountUuid":"acct-studio"}"#).unwrap();
+        let mut found: Vec<_> = mac.discover().accounts.into_iter().map(|a| (a.id, a.profile)).collect();
+        found.sort();
+        assert_eq!(found, [("acct-other".into(), None), ("acct-studio".into(), Some("studio".to_string()))]);
+    }
+
+    #[test]
+    fn suggests_the_settings_folder_that_already_holds_an_accounts_conversations() {
+        let mac = Mac::new();
+        for (account, id) in [("acct-a", "one"), ("acct-a", "two"), ("acct-a", "three"), ("acct-b", "four")] {
+            mac.record(account, &format!("local_{id}"), &format!(r#"{{"cliSessionId":"{id}","title":"Menu"}}"#));
+            mac.write(&format!(".claude/projects/-work/{id}.jsonl"), "{}");
+        }
+        mac.write(".claude-garden/projects/-work/one.jsonl", "{}");
+        mac.write(".claude-studio/projects/-work/two.jsonl", "{}");
+        mac.write(".claude-studio/projects/-work/three.jsonl", "{}");
+        let mut found: Vec<_> = mac.discover().accounts.into_iter().map(|a| (a.id, a.settings_folder)).collect();
+        found.sort();
+        assert_eq!(found, [("acct-a".into(), Some(mac.0.join(".claude-studio"))), ("acct-b".into(), None)]);
     }
 }
