@@ -115,13 +115,39 @@ pub struct TerminalCommand {
     pub taken: bool,
 }
 
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct Warning {
+    pub code: &'static str,
+    pub message: String,
+}
+
+/// Where a profile's disk space goes.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct Usage {
+    pub data_bytes: u64,
+    pub settings_bytes: Option<u64>,
+    pub sessions: usize,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, PartialEq)]
+#[serde(rename_all = "kebab-case")]
+pub enum LinksState {
+    Active,
+    /// Not here yet; Twiins is still claiming them.
+    Recovering,
+    /// Another app keeps them and Twiins stopped trying.
+    Taken,
+    Off,
+    OneAccount,
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct ProfileStatus {
     #[serde(flatten)]
     pub profile: Profile,
     pub app_name: String,
     pub pid: Option<i32>,
-    pub warnings: Vec<String>,
+    pub warnings: Vec<Warning>,
     pub needs_reopen: bool,
     pub command: Option<TerminalCommand>,
 }
@@ -328,6 +354,23 @@ impl<S: System> Twiins<S> {
         })
     }
 
+    pub fn links_state(&self, watch: &LinkWatch) -> Result<LinksState> {
+        if !self.wants_links()? {
+            return Ok(if self.load()?.link_routing == LinkRouting::Off { LinksState::Off } else { LinksState::OneAccount });
+        }
+        Ok(match (self.system.links_come_to_twiins()?, watch.gave_up()) {
+            (true, _) => LinksState::Active,
+            (false, false) => LinksState::Recovering,
+            (false, true) => LinksState::Taken,
+        })
+    }
+
+    /// Claims the links again after Twiins stopped trying.
+    pub fn recover_links(&self, watch: &mut LinkWatch) -> Result<()> {
+        *watch = LinkWatch::default();
+        self.system.route_links(true)
+    }
+
     /// Puts sign-in links where they should go when they have drifted. Meant to be called every few seconds.
     pub fn keep_links(&self, watch: &mut LinkWatch) -> Result<()> {
         let wanted = self.wants_links()?;
@@ -415,6 +458,9 @@ impl<S: System> Twiins<S> {
                 if warnings.is_empty() && recipe.is_some_and(|recipe| self.mixes_folders(recipe, &profile.data_dir, profile.config_dir.as_deref())) {
                     warnings.push(UserError::new("warning_mixed_folders").with("app", &app_name));
                 }
+                if warnings.is_empty() && !profile.adopted && !profile.data_dir.is_dir() {
+                    warnings.push(UserError::new("warning_folder_missing"));
+                }
                 if version.is_some_and(|installed| states[index].update_waiting(installed).is_some()) {
                     warnings.push(UserError::new("warning_update_waiting").with("app", &app_name));
                 }
@@ -428,7 +474,7 @@ impl<S: System> Twiins<S> {
                     profile: profile.clone(),
                     app_name,
                     pid: astray.or(pid),
-                    warnings: warnings.iter().map(|warning| warning.message(&texts)).collect(),
+                    warnings: warnings.iter().map(|warning| Warning { code: warning.code, message: warning.message(&texts) }).collect(),
                     needs_reopen,
                     command: self.terminal_command(profile, &recipes),
                 }
@@ -772,6 +818,16 @@ impl<S: System> Twiins<S> {
         Ok(Some(plan))
     }
 
+    pub fn usage(&self, id: &str) -> Result<Usage> {
+        let file = self.load()?;
+        let profile = &file.profiles[position(&file.profiles, id)?];
+        Ok(Usage {
+            data_bytes: size_of(&profile.data_dir),
+            settings_bytes: profile.config_dir.as_deref().map(size_of),
+            sessions: sessions_of(profile, &self.recipes()?),
+        })
+    }
+
     pub fn space(&self) -> Result<Vec<LeftBehind>> {
         let file = self.load()?;
         let recipes = self.recipes()?;
@@ -779,21 +835,16 @@ impl<S: System> Twiins<S> {
             .removed
             .iter()
             .filter_map(|profile| {
-                let folders: Vec<PathBuf> = self.owned_folders(profile).into_iter().filter(|folder| folder.exists()).collect();
+                let folders: Vec<PathBuf> = left_to_free(self.owned_folders(profile), &file.profiles);
                 if folders.is_empty() {
                     return None;
                 }
-                let sessions_folder = recipes.iter().find(|recipe| recipe.id == profile.app).and_then(|recipe| recipe.account_folder.sessions_folder.clone());
-                let sessions = match (&profile.config_dir, sessions_folder) {
-                    (Some(config_dir), Some(folder)) => count_sessions(&config_dir.join(folder)),
-                    _ => 0,
-                };
                 Some(LeftBehind {
                     id: profile.id.clone(),
                     name: profile.name.clone(),
                     colour: profile.colour.clone(),
                     bytes: folders.iter().map(|folder| size_of(folder)).sum(),
-                    sessions,
+                    sessions: sessions_of(profile, &recipes),
                 })
             })
             .collect())
@@ -810,12 +861,12 @@ impl<S: System> Twiins<S> {
     pub fn free_space(&self, id: &str) -> Result<()> {
         let file = self.load()?;
         let profile = file.removed[position(&file.removed, id)?].clone();
-        let folders = self.owned_folders(&profile);
+        let folders = left_to_free(self.owned_folders(&profile), &file.profiles);
         let in_use = self.system.processes().iter().any(|process| folders.iter().any(|folder| process.command.contains(&*folder.to_string_lossy())));
         if in_use {
             return Err(UserError::new("error_close_first").with("name", &profile.name).into());
         }
-        for folder in folders.iter().filter(|folder| folder.exists()) {
+        for folder in &folders {
             self.system.trash(folder)?;
         }
         self.change(|file| {
@@ -847,7 +898,7 @@ impl<S: System> Twiins<S> {
         })
     }
 
-    /// Points the profile at other folders. From then on it always opens with those folders named.
+    /// Points the profile at other folders. It opens with those folders named, unless they are the app's usual ones.
     pub fn set_folders(&self, id: &str, data_dir: PathBuf, config_dir: Option<PathBuf>) -> Result<()> {
         self.change(|file| {
             let index = position(&file.profiles, id)?;
@@ -856,9 +907,26 @@ impl<S: System> Twiins<S> {
             let config_dir = config_dir.filter(|_| recipe.supports_config_dir());
             self.check_folders(&recipe, &data_dir, config_dir.as_deref(), &others)?;
             std::fs::create_dir_all(&data_dir).with_context(|| format!("creating {}", data_dir.display()))?;
+            let on_usual_folders = self.default_data_dir(&recipe).as_ref() == Some(&data_dir) && config_dir == self.default_config_dir(&recipe);
             let profile = &mut file.profiles[index];
             profile.data_dir = data_dir;
             profile.config_dir = config_dir;
+            profile.adopted = on_usual_folders;
+            Ok(())
+        })
+    }
+
+    /// Gives the profile a new data folder and keeps its settings folder. The old data folder stays as it is.
+    pub fn give_own_data_folder(&self, id: &str) -> Result<()> {
+        self.change(|file| {
+            let index = position(&file.profiles, id)?;
+            let profile = &mut file.profiles[index];
+            let recipe = self.recipe(&profile.app)?;
+            let names = std::iter::once(id.to_string()).chain((2..).map(|copy| format!("{id}-{copy}")));
+            let made = names.map(|name| self.new_folder(self.default_data_dir(&recipe), &name, "data")).find(|folder| !folder.exists()).expect("an unused folder name");
+            std::fs::create_dir_all(&made).with_context(|| format!("creating {}", made.display()))?;
+            profile.created_folders.push(made.clone());
+            profile.data_dir = made;
             profile.adopted = false;
             Ok(())
         })
@@ -1003,6 +1071,17 @@ fn size_of(path: &Path) -> u64 {
         Ok(meta) => meta.len(),
         Err(_) => 0,
     }
+}
+
+/// Folders still on disk that no profile on the list works in.
+fn left_to_free(owned: Vec<PathBuf>, kept: &[Profile]) -> Vec<PathBuf> {
+    let in_use = |folder: &Path| kept.iter().flat_map(|p| std::iter::once(&p.data_dir).chain(&p.config_dir)).any(|used| used.starts_with(folder));
+    owned.into_iter().filter(|folder| folder.exists() && !in_use(folder)).collect()
+}
+
+fn sessions_of(profile: &Profile, recipes: &[Recipe]) -> usize {
+    let folder = recipes.iter().find(|recipe| recipe.id == profile.app).and_then(|recipe| recipe.account_folder.sessions_folder.as_ref());
+    profile.config_dir.as_ref().zip(folder).map_or(0, |(config_dir, folder)| count_sessions(&config_dir.join(folder)))
 }
 
 fn count_sessions(folder: &Path) -> usize {
@@ -1329,9 +1408,9 @@ mod tests {
             ..Default::default()
         };
         let statuses = Twiins::with_root(&system, root.clone()).profiles().unwrap();
-        assert!(statuses[0].needs_reopen && statuses[0].warnings[0].contains("0.9"), "{:?}", statuses[0].warnings);
+        assert!(statuses[0].needs_reopen && statuses[0].warnings[0].message.contains("0.9"), "{:?}", statuses[0].warnings);
         assert_eq!(statuses[1].warnings.len(), 2, "{:?}", statuses[1].warnings);
-        assert!(statuses[1].warnings[1].contains("Work") && !statuses[1].needs_reopen);
+        assert!(statuses[1].warnings[1].message.contains("Work") && !statuses[1].needs_reopen);
         let _ = std::fs::remove_dir_all(root);
     }
 
@@ -1946,7 +2025,7 @@ mod tests {
 
         let status = twiins.profiles().unwrap().remove(0);
         assert_eq!(status.pid, Some(60));
-        assert!(status.needs_reopen && status.warnings[0].contains("datos de otra cuenta"), "{:?}", status.warnings);
+        assert!(status.needs_reopen && status.warnings[0].message.contains("datos de otra cuenta"), "{:?}", status.warnings);
         assert!(twiins.route("claude").unwrap().candidates.is_empty(), "a sign-in there would land in the other account");
         assert_eq!(twiins.quit("personal").unwrap(), Some(60));
         assert_eq!(*system.quit.borrow(), vec![60]);
@@ -2001,7 +2080,7 @@ mod tests {
 
         let status = twiins.profiles().unwrap().remove(0);
         assert_eq!((status.pid, status.needs_reopen, status.warnings.len()), (None, false, 1));
-        assert!(status.warnings[0].contains("Dock"), "{:?}", status.warnings);
+        assert!(status.warnings[0].message.contains("Dock"), "{:?}", status.warnings);
         std::fs::remove_dir_all(root).unwrap();
     }
 
@@ -2169,6 +2248,119 @@ mod tests {
         assert!(!command.exists());
         twiins.set_terminal_command("acme", true).unwrap();
         assert!(command.exists());
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_profile_whose_data_folder_is_gone_says_so() {
+        let root = temp_root("folder-gone");
+        let system = FakeSystem { home: Some(root.join("home")), ..Default::default() };
+        let twiins = Twiins::with_root(&system, root.clone());
+        twiins.adopt("claude", "Work", "blue").unwrap();
+        let profile = twiins.add_profile(new_profile("Acme")).unwrap();
+        std::fs::remove_dir_all(&profile.data_dir).unwrap();
+        let codes: Vec<Vec<&str>> = twiins.profiles().unwrap().iter().map(|status| status.warnings.iter().map(|w| w.code).collect()).collect();
+        assert_eq!(codes, [vec![], vec!["warning_folder_missing"]]);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn mixed_folders_are_fixed_by_going_back_to_the_usual_settings() {
+        let root = temp_root("unmix-usual");
+        let home = root.join("home");
+        let system = FakeSystem { home: Some(home.clone()), ..Default::default() };
+        let twiins = Twiins::with_root(&system, root.clone());
+        let mixed = add_mixed_profile(&twiins, &home);
+
+        twiins.set_folders(&mixed.id, mixed.data_dir.clone(), Some(home.join(".claude"))).unwrap();
+
+        let status = twiins.profiles().unwrap().remove(0);
+        assert!(status.profile.adopted && status.warnings.is_empty(), "{status:?}");
+        twiins.open(&mixed.id).unwrap();
+        assert!(system.launches.borrow()[0].0.is_empty(), "it opens like the original app");
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn mixed_folders_are_fixed_by_a_data_folder_of_its_own() {
+        let root = temp_root("unmix-own");
+        let home = root.join("home");
+        let system = FakeSystem { home: Some(home.clone()), ..Default::default() };
+        let twiins = Twiins::with_root(&system, root.clone());
+        let mixed = add_mixed_profile(&twiins, &home);
+        let usual = mixed.data_dir.clone();
+        std::fs::create_dir_all(&usual).unwrap();
+
+        twiins.give_own_data_folder(&mixed.id).unwrap();
+
+        let status = twiins.profiles().unwrap().remove(0);
+        assert_eq!(status.profile.config_dir, mixed.config_dir);
+        assert!(status.profile.data_dir != usual && status.profile.data_dir.is_dir() && usual.is_dir());
+        assert_eq!(status.profile.created_folders, [status.profile.data_dir.clone()]);
+        assert!(status.warnings.is_empty());
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_folder_another_profile_took_over_is_never_offered_for_the_trash() {
+        let root = temp_root("space-shared");
+        let home = root.join("home");
+        let system = FakeSystem { home: Some(home.clone()), ..Default::default() };
+        let twiins = Twiins::with_root(&system, root.clone());
+        let old = twiins.add_profile(new_profile("Studio")).unwrap();
+        std::fs::write(old.data_dir.join("file"), "12345").unwrap();
+        twiins.remove_profile("studio").unwrap();
+        let settings = old.config_dir.clone().unwrap();
+        twiins.add_profile(NewProfile { existing_config_dir: Some(settings.clone()), ..new_profile("Garden") }).unwrap();
+
+        assert_eq!(twiins.space().unwrap()[0].bytes, 5);
+        twiins.free_space("studio").unwrap();
+
+        assert_eq!(*system.trashed.borrow(), [old.data_dir]);
+        assert!(settings.is_dir());
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn usage_counts_both_folders_and_the_sessions() {
+        let root = temp_root("usage");
+        let home = root.join("home");
+        let system = FakeSystem { home: Some(home.clone()), ..Default::default() };
+        let twiins = Twiins::with_root(&system, root.clone());
+        twiins.adopt("claude", "Work", "blue").unwrap();
+        let data = home.join("Library/Application Support/Claude");
+        std::fs::create_dir_all(&data).unwrap();
+        std::fs::write(data.join("file"), "12345").unwrap();
+        std::fs::create_dir_all(home.join(".claude/projects/-work")).unwrap();
+        std::fs::write(home.join(".claude/projects/-work/one.jsonl"), "123").unwrap();
+        assert_eq!(twiins.usage("work").unwrap(), Usage { data_bytes: 5, settings_bytes: Some(3), sessions: 1 });
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn sign_in_links_tell_waiting_from_taken() {
+        let root = temp_root("links-state");
+        let system = FakeSystem { links_always_lost: true, ..Default::default() };
+        let twiins = Twiins::with_root(&system, root.clone());
+        let mut watch = LinkWatch::default();
+        twiins.adopt("claude", "Work", "blue").unwrap();
+        assert_eq!(twiins.links_state(&watch).unwrap(), LinksState::OneAccount);
+        twiins.add_profile(new_profile("Personal")).unwrap();
+        assert_eq!(twiins.links_state(&watch).unwrap(), LinksState::Recovering);
+        for _ in 0..20 {
+            twiins.keep_links(&mut watch).unwrap();
+        }
+        assert_eq!(twiins.links_state(&watch).unwrap(), LinksState::Taken);
+
+        let tries = system.link_changes.borrow().len();
+        twiins.recover_links(&mut watch).unwrap();
+        assert_eq!(system.link_changes.borrow().len(), tries + 1);
+        assert_eq!(twiins.links_state(&watch).unwrap(), LinksState::Recovering);
+        system.links_held.set(true);
+        assert_eq!(twiins.links_state(&watch).unwrap(), LinksState::Active);
+
+        twiins.set_link_routing(false).unwrap();
+        assert_eq!(twiins.links_state(&watch).unwrap(), LinksState::Off);
         std::fs::remove_dir_all(root).unwrap();
     }
 }

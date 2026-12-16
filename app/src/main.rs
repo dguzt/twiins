@@ -41,6 +41,14 @@ fn main() {
             commands::back_up_profile,
             commands::start_over,
             commands::open_releases,
+            commands::recover_links,
+            commands::find_accounts,
+            commands::plan_setup,
+            commands::set_up,
+            commands::set_terminal_command,
+            commands::give_own_data_folder,
+            commands::usage,
+            commands::show_in_finder,
         ])
         .setup(|app| {
             tray::install(app)?;

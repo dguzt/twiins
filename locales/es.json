@@ -118,6 +118,7 @@
   "use_current_detail": "Deja tu sesión y tus ajustes exactamente donde están.",
   "version_detail": "Twiins solo se conecta a internet para buscar versiones nuevas. El botón abre la página de descargas en tu navegador.",
   "version_title": "Twiins {version}",
+  "warning_folder_missing": "Falta su carpeta de datos. Elige otra o crea una vacía; tendrás que iniciar sesión otra vez.",
   "warning_mixed_folders": "Desde el Dock, {app} se abre con los ajustes y el historial de la cuenta original. Abre esta cuenta siempre desde Twiins.",
   "warning_opened_outside": "Se abrió fuera de Twiins, así que usa las habilidades y el historial de otra cuenta. Vuelve a abrirlo aquí.",
   "warning_outdated": "Sigue con {app} {version}. Vuelve a abrirlo para usar la versión nueva.",

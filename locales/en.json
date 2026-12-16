@@ -118,6 +118,7 @@
   "use_current_detail": "Keeps its sign-in and settings exactly where they are.",
   "version_detail": "Twiins only goes online to look for new versions. The button opens the downloads page in your browser.",
   "version_title": "Twiins {version}",
+  "warning_folder_missing": "Its data folder is missing. Choose another one or make an empty one; you will sign in again.",
   "warning_mixed_folders": "From the Dock, {app} opens with the original account's settings and history. Always open this account from Twiins.",
   "warning_opened_outside": "Opened outside Twiins, so it's using another account's skills and history. Reopen it here.",
   "warning_outdated": "Still running {app} {version}. Reopen it to use the new version.",

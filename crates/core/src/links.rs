@@ -10,6 +10,10 @@ impl LinkWatch {
     const MOST_CLAIMS: u32 = 10;
     const QUIET_CHECKS_TO_FORGET: u32 = 12;
 
+    pub(crate) fn gave_up(&self) -> bool {
+        self.claims >= Self::MOST_CLAIMS
+    }
+
     pub(crate) fn all_is_well(&mut self) {
         self.quiet_checks += 1;
         if self.quiet_checks >= Self::QUIET_CHECKS_TO_FORGET {
