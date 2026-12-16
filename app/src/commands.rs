@@ -254,6 +254,7 @@ pub struct Found {
     accounts: Vec<FoundAccount>,
     folders: Vec<FoundFolder>,
     unreadable: usize,
+    original: Option<String>,
 }
 
 #[derive(serde::Serialize)]
@@ -286,6 +287,7 @@ pub fn find_accounts(app_id: String) -> Result<Found, Problem> {
     let session = |session: twiins_core::discovery::Session| FoundSession { title: session.title, last_used: session.last_used };
     Ok(Found {
         unreadable: found.unreadable.len(),
+        original: found.original,
         accounts: found
             .accounts
             .into_iter()

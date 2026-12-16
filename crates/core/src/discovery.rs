@@ -20,6 +20,8 @@ pub struct Discovery {
     pub settings_folders: Vec<SettingsFolder>,
     /// Records of sessions Twiins could not understand.
     pub unreadable: Vec<PathBuf>,
+    /// The profile that works in the app's usual data folder.
+    pub original: Option<String>,
 }
 
 /// An account that is, or once was, signed in to the app's usual window.
@@ -81,6 +83,7 @@ impl<S: System> Twiins<S> {
             found.settings_folders = settings_folders(&usual, conversations, &profiles)?;
         }
         if let (Some(usual), Some(records)) = (self.default_data_dir(&recipe), &notes.session_records) {
+            found.original = profiles.iter().find(|profile| profile.data_dir == usual).map(|profile| profile.id.clone());
             found.accounts = accounts(&usual, records, &found.settings_folders, &mut found.unreadable)?;
             let mut listed = conversations_of(&found.accounts);
             for account in &mut found.accounts {

@@ -103,8 +103,11 @@ pub struct LeftBehind {
     pub id: String,
     pub name: String,
     pub colour: String,
+    /// Only what would go to the Trash.
     pub bytes: u64,
     pub sessions: usize,
+    /// A settings folder Twiins did not make or another profile uses. It stays.
+    pub kept_folder: Option<PathBuf>,
 }
 
 /// The command that opens a profile's settings folder in the terminal.
@@ -684,13 +687,15 @@ impl<S: System> Twiins<S> {
         if others.iter().any(|p| p.app == app && p.adopted) {
             return Err(UserError::new("error_already_kept").with("app", &recipe.name).into());
         }
+        let config_dir = self.default_config_dir(&recipe);
+        self.check_folders(&recipe, &data_dir, config_dir.as_deref(), others)?;
         Ok(Profile {
             id: profile::unique_id(name, others, |_| false),
             name: name.to_string(),
             colour: colour.to_string(),
             app: app.to_string(),
             data_dir,
-            config_dir: self.default_config_dir(&recipe),
+            config_dir,
             adopted: true,
             last_opened_at: 0,
             created_folders: vec![],
@@ -839,12 +844,14 @@ impl<S: System> Twiins<S> {
                 if folders.is_empty() {
                     return None;
                 }
+                let kept_folder = profile.config_dir.clone().filter(|dir| dir.exists() && !folders.iter().any(|folder| dir.starts_with(folder)));
                 Some(LeftBehind {
                     id: profile.id.clone(),
                     name: profile.name.clone(),
                     colour: profile.colour.clone(),
                     bytes: folders.iter().map(|folder| size_of(folder)).sum(),
-                    sessions: sessions_of(profile, &recipes),
+                    sessions: if kept_folder.is_some() { 0 } else { sessions_of(profile, &recipes) },
+                    kept_folder,
                 })
             })
             .collect())
@@ -2361,6 +2368,35 @@ mod tests {
 
         twiins.set_link_routing(false).unwrap();
         assert_eq!(twiins.links_state(&watch).unwrap(), LinksState::Off);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn freeing_space_does_not_count_sessions_in_a_folder_that_stays() {
+        let root = temp_root("space-kept");
+        let home = root.join("home");
+        let system = FakeSystem { home: Some(home.clone()), ..Default::default() };
+        let twiins = Twiins::with_root(&system, root.clone());
+        let lumen = home.join(".claude-lumen");
+        std::fs::create_dir_all(lumen.join("projects/-work")).unwrap();
+        std::fs::write(lumen.join("projects/-work/one.jsonl"), "{}").unwrap();
+        twiins.add_profile(NewProfile { existing_config_dir: Some(lumen.clone()), ..new_profile("Lumen") }).unwrap();
+        twiins.remove_profile("lumen").unwrap();
+        let left = twiins.space().unwrap().remove(0);
+        assert_eq!((left.sessions, left.kept_folder), (0, Some(lumen)));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn the_original_app_cannot_be_kept_twice_under_another_profile() {
+        let root = temp_root("original-twice");
+        let home = root.join("home");
+        let system = FakeSystem { home: Some(home.clone()), ..Default::default() };
+        let twiins = Twiins::with_root(&system, root.clone());
+        add_mixed_profile(&twiins, &home);
+        let failure = twiins.adopt("claude", "Personal", "blue").unwrap_err();
+        assert_eq!(failure.downcast_ref::<UserError>().unwrap().code, "error_folder_in_use");
+        assert!(twiins.discover("claude").unwrap().original.is_some());
         std::fs::remove_dir_all(root).unwrap();
     }
 }
