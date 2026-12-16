@@ -87,7 +87,11 @@ impl<S: System> Twiins<S> {
             found.accounts = accounts(&usual, records, &found.settings_folders, &mut found.unreadable)?;
             let mut listed = conversations_of(&found.accounts);
             for account in &mut found.accounts {
-                account.profile = profiles.iter().find(|p| app_state::read(&p.data_dir).account.as_ref() == Some(&account.id)).map(|p| p.id.clone());
+                let signed_in = profiles.iter().find(|p| app_state::read(&p.data_dir).account.as_ref() == Some(&account.id));
+                let home = home_of(&account.sessions, &found.settings_folders);
+                let waiting_to_sign_in = || profiles.iter().find(|p| home.is_some_and(|f| f.profile.as_ref() == Some(&p.id)) && app_state::read(&p.data_dir).account.is_none());
+                account.profile = signed_in.or_else(waiting_to_sign_in).map(|p| p.id.clone());
+                account.settings_folder = home.filter(|folder| folder.profile.is_none()).map(|folder| folder.path.clone());
             }
             for profile in profiles.iter().copied().chain(removed).filter(|profile| profile.data_dir != usual) {
                 listed.extend(conversations_of(&accounts(&profile.data_dir, records, &[], &mut found.unreadable)?));
@@ -122,17 +126,18 @@ fn accounts(data_dir: &Path, records: &str, folders: &[SettingsFolder], unreadab
         .into_iter()
         .map(|id| {
             let sessions = sessions(&data_dir.join(records).join(&id), folders, unreadable)?;
-            Ok(Account { signed_in: current.as_ref() == Some(&id), last_used: sessions.first().and_then(|s| s.last_used), id, profile: None, settings_folder: home_of(&sessions, folders), sessions })
+            Ok(Account { signed_in: current.as_ref() == Some(&id), last_used: sessions.first().and_then(|s| s.last_used), id, profile: None, settings_folder: None, sessions })
         })
         .collect::<Result<Vec<_>>>()?;
     accounts.sort_by_key(|account| (!account.signed_in, Reverse(account.last_used)));
     Ok(accounts)
 }
 
-fn home_of(sessions: &[Session], folders: &[SettingsFolder]) -> Option<PathBuf> {
+/// The folder beside the usual one that holds most of these conversations.
+fn home_of<'a>(sessions: &[Session], folders: &'a [SettingsFolder]) -> Option<&'a SettingsFolder> {
     let held = |folder: &SettingsFolder| sessions.iter().filter(|session| session.files.iter().any(|file| file.starts_with(&folder.path))).count();
-    let beside = folders.iter().filter(|folder| folder.suggested_name.is_some() && folder.profile.is_none());
-    beside.map(|folder| (held(folder), folder)).filter(|(held, _)| *held > 0).max_by_key(|(held, _)| *held).map(|(_, folder)| folder.path.clone())
+    let beside = folders.iter().filter(|folder| folder.suggested_name.is_some());
+    beside.map(|folder| (held(folder), folder)).filter(|(held, _)| *held > 0).max_by_key(|(held, _)| *held).map(|(_, folder)| folder)
 }
 
 fn sessions(account: &Path, folders: &[SettingsFolder], unreadable: &mut Vec<PathBuf>) -> Result<Vec<Session>> {
@@ -500,6 +505,21 @@ mod tests {
         let mut found: Vec<_> = mac.discover().accounts.into_iter().map(|a| (a.id, a.profile)).collect();
         found.sort();
         assert_eq!(found, [("acct-other".into(), None), ("acct-studio".into(), Some("studio".to_string()))]);
+    }
+
+    #[test]
+    fn an_account_whose_conversations_a_profile_already_holds_is_not_new() {
+        let mac = Mac::new();
+        mac.record("acct", "local_one", r#"{"cliSessionId":"one","title":"Menu"}"#);
+        mac.write(".claude-studio/projects/-work/one.jsonl", "{}");
+        let new = crate::NewProfile { app: "claude", name: "Studio", colour: "blue", existing_data_dir: None, existing_config_dir: Some(mac.0.join(".claude-studio")) };
+        let profile = mac.twiins().add_profile(new).unwrap();
+        let found = || mac.discover().accounts.into_iter().map(|a| (a.profile, a.settings_folder)).next().unwrap();
+
+        assert_eq!(found(), (Some("studio".into()), None));
+
+        std::fs::write(profile.data_dir.join("config.json"), r#"{"lastKnownAccountUuid":"someone-else"}"#).unwrap();
+        assert_eq!(found(), (None, None));
     }
 
     #[test]
