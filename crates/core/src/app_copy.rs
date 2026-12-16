@@ -31,6 +31,7 @@ pub const LAUNCHER: &str = "twiins-launch";
 
 const LAYOUT: u32 = 2;
 const RECORD: &str = "copy.json";
+const KEYCHAIN_QUESTION: &str = "keychain-question";
 
 fn folder(root: &Path, profile_id: &str) -> PathBuf {
     root.join("apps").join(profile_id)
@@ -64,26 +65,82 @@ pub fn built(root: &Path, profile_id: &str) -> Option<AppCopy> {
     copy.app_path.is_dir().then_some(copy)
 }
 
-/// Clears the profile's folder, lets `make` build the copy, and records it last so an interrupted build is redone.
-pub fn rebuild(root: &Path, profile_id: &str, copy: &AppCopy, make: impl FnOnce() -> Result<()>) -> Result<()> {
-    remove(root, profile_id)?;
-    make()?;
-    std::fs::write(folder(root, profile_id).join(RECORD), serde_json::to_string_pretty(copy)?)
-        .with_context(|| format!("recording the copy for {profile_id}"))
+/// Whether a copy was ever made for this profile, even one left unfinished.
+pub fn was_made(root: &Path, profile_id: &str) -> bool {
+    folder(root, profile_id).is_dir()
 }
 
-pub fn remove(root: &Path, profile_id: &str) -> Result<()> {
+/// Leaves the profile without a copy but due for one, as `was_made` reports.
+pub fn expect(root: &Path, profile_id: &str) -> Result<()> {
     let folder = folder(root, profile_id);
+    std::fs::create_dir_all(&folder).with_context(|| format!("creating {}", folder.display()))
+}
+
+fn staging_folder(root: &Path, profile_id: &str) -> PathBuf {
+    root.join("building").join(profile_id)
+}
+
+/// The same copy at a place of its own, so the one in use stays whole while this one is built.
+pub fn staged(root: &Path, profile_id: &str, copy: &AppCopy) -> Result<AppCopy> {
+    let staging = staging_folder(root, profile_id);
+    delete_folder(&staging)?;
+    std::fs::create_dir_all(&staging).with_context(|| format!("creating {}", staging.display()))?;
+    Ok(AppCopy { app_path: staging.join(copy.app_path.file_name().unwrap_or_default()), ..copy.clone() })
+}
+
+pub fn discard_staged(root: &Path, profile_id: &str) -> Result<()> {
+    delete_folder(&staging_folder(root, profile_id))
+}
+
+fn bundle_in(folder: &Path) -> Option<PathBuf> {
+    std::fs::read_dir(folder).ok()?.flatten().map(|entry| entry.path()).find(|path| path.extension().is_some_and(|e| e == "app"))
+}
+
+/// Puts the staged copy in place. The bundle's folder is kept, even under a new name, because the Dock follows that folder.
+/// The record goes first and comes back last, so an interrupted change is redone.
+pub fn install(root: &Path, profile_id: &str, staged: &AppCopy, copy: &AppCopy) -> Result<()> {
+    let home = folder(root, profile_id);
+    std::fs::create_dir_all(&home)?;
+    let record = home.join(RECORD);
+    if record.exists() {
+        std::fs::remove_file(&record)?;
+    }
+    match bundle_in(&home) {
+        None => std::fs::rename(&staged.app_path, &copy.app_path)?,
+        Some(current) => {
+            std::fs::rename(&current, &copy.app_path)?;
+            let contents = copy.app_path.join("Contents");
+            if contents.exists() {
+                std::fs::rename(&contents, staging_folder(root, profile_id).join("replaced"))?;
+            }
+            std::fs::rename(staged.app_path.join("Contents"), &contents)?;
+        }
+    }
+    std::fs::write(home.join(KEYCHAIN_QUESTION), "")?;
+    std::fs::write(&record, serde_json::to_string_pretty(copy)?).with_context(|| format!("recording the copy for {profile_id}"))?;
+    discard_staged(root, profile_id)
+}
+
+/// True once after each new copy: it still has to ask for the app's saved sign-in.
+pub fn take_keychain_question(root: &Path, profile_id: &str) -> bool {
+    std::fs::remove_file(folder(root, profile_id).join(KEYCHAIN_QUESTION)).is_ok()
+}
+
+fn delete_folder(folder: &Path) -> Result<()> {
     if folder.exists() {
-        std::fs::remove_dir_all(&folder).with_context(|| format!("deleting {}", folder.display()))?;
+        std::fs::remove_dir_all(folder).with_context(|| format!("deleting {}", folder.display()))?;
     }
     Ok(())
 }
 
-/// Whether any running process was started from the profile's copy.
+pub fn remove(root: &Path, profile_id: &str) -> Result<()> {
+    delete_folder(&folder(root, profile_id))
+}
+
+/// Whether any process runs from the profile's copy, its launcher script included.
 pub fn in_use(root: &Path, profile_id: &str, processes: &[Process]) -> bool {
     let prefix = format!("{}/", folder(root, profile_id).display());
-    processes.iter().any(|process| process.command.starts_with(&prefix))
+    processes.iter().any(|process| process.command.contains(&prefix))
 }
 
 /// Deletes copies left by removed profiles once nothing runs from them.

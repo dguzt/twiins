@@ -40,6 +40,8 @@ pub trait System {
     fn copy_folder(&self, from: &Path, to: &Path) -> Result<()>;
     /// Builds `copy.app_path` from `source`, leaving `source` untouched, signed with the identity kept in `signing`.
     fn make_copy(&self, source: &InstalledApp, copy: &AppCopy, signing: &Path) -> Result<()>;
+    /// Tells macOS about an app that appeared or changed, so its name and icon are read again.
+    fn register_app(&self, app_path: &Path);
     /// Adds `copy` to the apps allowed to read the app's saved items under `service`, after showing `prompt`.
     fn share_keychain_items(&self, service: &str, copy: &InstalledApp, prompt: &KeychainPrompt) -> Result<()>;
     fn trash(&self, path: &Path) -> Result<()>;
@@ -157,8 +159,12 @@ impl System for MacOs {
         let binary = copy.app_path.join("Contents/MacOS").join(&executable);
         crate::signing::sign_as(&binary, &copy.bundle_id, signing).map_err(|_| failed())?;
         crate::signing::sign(&copy.app_path, signing).map_err(|_| failed())?;
-        let _ = Command::new(LSREGISTER).arg("-f").arg(&copy.app_path).output();
+        succeed(Command::new("/usr/bin/codesign").args(["--verify", "--strict"]).arg(&copy.app_path)).map_err(|_| failed())?;
         Ok(())
+    }
+
+    fn register_app(&self, app_path: &Path) {
+        let _ = Command::new(LSREGISTER).arg("-f").arg(app_path).output();
     }
 
     fn share_keychain_items(&self, service: &str, copy: &InstalledApp, prompt: &KeychainPrompt) -> Result<()> {

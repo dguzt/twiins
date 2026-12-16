@@ -11,6 +11,7 @@ pub mod system;
 
 use anyhow::{Context, Result};
 use error::UserError;
+use app_copy::AppCopy;
 use app_state::AppState;
 use profile::{Loaded, Profile, ProfileFile};
 use recipe::{Recipe, Strategy};
@@ -19,6 +20,9 @@ use std::path::{Path, PathBuf};
 pub use matching::launch_plan;
 use matching::{running_pid, started_without_own_folder};
 use system::{InstalledApp, System};
+
+const COPIES_LOCK: &str = "copies.lock";
+const PROFILES_LOCK: &str = "profiles.lock";
 
 pub struct Twiins<S: System> {
     system: S,
@@ -238,9 +242,14 @@ impl<S: System> Twiins<S> {
         if !profile.adopted && profile.data_dir.starts_with(&older) { vec![older] } else { vec![] }
     }
 
-    fn save(&self, file: &ProfileFile) -> Result<()> {
-        profile::save(&self.profiles_path(), file)?;
-        self.sync_commands(file)
+    /// Reads the profiles, applies `edit` and saves them with no other change slipping in between. Nothing is saved if `edit` fails.
+    fn change<T>(&self, edit: impl FnOnce(&mut ProfileFile) -> Result<T>) -> Result<T> {
+        let _one_at_a_time = self.lock(PROFILES_LOCK)?;
+        let mut file = self.load()?;
+        let result = edit(&mut file)?;
+        profile::save(&self.profiles_path(), &file)?;
+        self.sync_commands(&file)?;
+        Ok(result)
     }
 
     pub fn recipes(&self) -> Result<Vec<Recipe>> {
@@ -287,9 +296,10 @@ impl<S: System> Twiins<S> {
     }
 
     pub fn set_links_claimed(&self, claimed: bool) -> Result<()> {
-        let mut file = self.load()?;
-        file.links_claimed = claimed;
-        self.save(&file)
+        self.change(|file| {
+            file.links_claimed = claimed;
+            Ok(())
+        })
     }
 
     pub fn language_setting(&self) -> Result<Option<String>> {
@@ -297,9 +307,10 @@ impl<S: System> Twiins<S> {
     }
 
     pub fn set_language(&self, language: Option<String>) -> Result<()> {
-        let mut file = self.load()?;
-        file.language = language.filter(|code| i18n::LANGUAGES.contains(&code.as_str()));
-        self.save(&file)
+        self.change(|file| {
+            file.language = language.filter(|code| i18n::LANGUAGES.contains(&code.as_str()));
+            Ok(())
+        })
     }
 
     pub fn language(&self) -> Result<&'static str> {
@@ -389,30 +400,91 @@ impl<S: System> Twiins<S> {
 
     /// The app to launch for the profile: the installed one, or its own copy, made or remade when out of date.
     fn app_to_launch(&self, profile: &Profile, recipe: &Recipe, app: InstalledApp) -> Result<InstalledApp> {
-        let usual_data_dir = self.default_data_dir(recipe);
-        let Some(wanted) = app_copy::wanted(&self.root, profile, recipe, &app, usual_data_dir.as_deref()) else {
+        let Some(wanted) = self.wanted_copy(profile, recipe, &app) else {
             return Ok(app);
         };
         let current = app_copy::built(&self.root, &profile.id);
-        let keep_current = current.as_ref() == Some(&wanted) || app_copy::in_use(&self.root, &profile.id, &self.system.processes());
-        let copy = match current {
-            Some(current) if keep_current => current,
-            _ => {
-                app_copy::rebuild(&self.root, &profile.id, &wanted, || self.system.make_copy(&app, &wanted, &self.root.join("signing")))?;
-                let made = app_copy::as_app(&wanted, &app);
-                if let Some(service) = &recipe.isolation.keychain_service {
-                    let texts = self.texts()?;
-                    let prompt = system::KeychainPrompt {
-                        explanation: i18n::fill(&texts["keychain_share_explanation"], "app", &made.name),
-                        proceed: texts["keychain_share_continue"].clone(),
-                        cancel: texts["cancel"].clone(),
-                    };
-                    let _ = self.system.share_keychain_items(service, &made, &prompt);
-                }
-                return Ok(made);
-            }
+        let in_use = current.is_some() && app_copy::in_use(&self.root, &profile.id, &self.system.processes());
+        if current.as_ref() != Some(&wanted) && !in_use {
+            self.remake_copy(profile, recipe, &wanted, &app)?;
+        }
+        let copy = app_copy::built(&self.root, &profile.id).ok_or_else(|| UserError::new("error_copy_failed").with("app", &app.name))?;
+        let copy = app_copy::as_app(&copy, &app);
+        if app_copy::take_keychain_question(&self.root, &profile.id) {
+            self.ask_for_the_saved_sign_in(recipe, &copy)?;
+        }
+        Ok(copy)
+    }
+
+    fn wanted_copy(&self, profile: &Profile, recipe: &Recipe, app: &InstalledApp) -> Option<AppCopy> {
+        app_copy::wanted(&self.root, profile, recipe, app, self.default_data_dir(recipe).as_deref())
+    }
+
+    /// Builds the copy aside and swaps it in, unless the app updated or the copy was opened while it was being built.
+    fn remake_copy(&self, profile: &Profile, recipe: &Recipe, wanted: &AppCopy, app: &InstalledApp) -> Result<()> {
+        let staged = app_copy::staged(&self.root, &profile.id, wanted)?;
+        self.system.make_copy(app, &staged, &self.root.join("signing"))?;
+        let same_app = self.installed(recipe).as_ref() == Some(app);
+        if !same_app || app_copy::in_use(&self.root, &profile.id, &self.system.processes()) {
+            return app_copy::discard_staged(&self.root, &profile.id);
+        }
+        app_copy::install(&self.root, &profile.id, &staged, wanted)?;
+        self.system.register_app(&wanted.app_path);
+        Ok(())
+    }
+
+    fn ask_for_the_saved_sign_in(&self, recipe: &Recipe, copy: &InstalledApp) -> Result<()> {
+        let Some(service) = &recipe.isolation.keychain_service else { return Ok(()) };
+        let texts = self.texts()?;
+        let prompt = system::KeychainPrompt {
+            explanation: i18n::fill(&texts["keychain_share_explanation"], "app", &copy.name),
+            proceed: texts["keychain_share_continue"].clone(),
+            cancel: texts["cancel"].clone(),
         };
-        Ok(app_copy::as_app(&copy, &app))
+        let _ = self.system.share_keychain_items(service, copy, &prompt);
+        Ok(())
+    }
+
+    /// Brings every copy already made up to date with its account and the installed app, without asking for anything.
+    /// Copies in use wait for the next call. One that fails does not stop the rest.
+    pub fn repair_copies(&self) -> Result<()> {
+        let mut outcome = Ok(());
+        for profile in self.load()?.profiles {
+            outcome = outcome.and(self.repair_copy(&profile.id));
+        }
+        let _one_at_a_time = self.lock(COPIES_LOCK)?;
+        self.remove_unused_copies(&self.load()?)?;
+        outcome
+    }
+
+    fn repair_copy(&self, id: &str) -> Result<()> {
+        let _one_at_a_time = self.lock(COPIES_LOCK)?;
+        let file = self.load()?;
+        let Some(profile) = file.profiles.iter().find(|profile| profile.id == id) else { return Ok(()) };
+        let recipe = self.recipe(&profile.app)?;
+        let Some(app) = self.installed(&recipe) else { return Ok(()) };
+        if !app_copy::was_made(&self.root, id) || app_copy::in_use(&self.root, id, &self.system.processes()) {
+            return Ok(());
+        }
+        match self.wanted_copy(profile, &recipe, &app) {
+            None => app_copy::remove(&self.root, id),
+            Some(wanted) if app_copy::built(&self.root, id).as_ref() == Some(&wanted) => Ok(()),
+            Some(wanted) => self.remake_copy(profile, &recipe, &wanted, &app),
+        }
+    }
+
+    fn remove_unused_copies(&self, file: &ProfileFile) -> Result<()> {
+        let ids: Vec<&str> = file.profiles.iter().map(|p| p.id.as_str()).collect();
+        app_copy::remove_unused(&self.root, &ids, &self.system.processes())
+    }
+
+    /// Holds `name` until dropped, against other threads and other Twiins processes alike. Taking it twice in one call deadlocks.
+    fn lock(&self, name: &str) -> Result<std::fs::File> {
+        std::fs::create_dir_all(&self.root).with_context(|| format!("creating {}", self.root.display()))?;
+        let path = self.root.join(name);
+        let file = std::fs::File::create(&path).with_context(|| format!("opening {}", path.display()))?;
+        file.lock().with_context(|| format!("locking {}", path.display()))?;
+        Ok(file)
     }
 
     pub fn is_running(&self, id: &str) -> Result<bool> {
@@ -476,81 +548,83 @@ impl<S: System> Twiins<S> {
     pub fn adopt(&self, app: &str, name: &str, colour: &str) -> Result<Profile> {
         let recipe = self.recipe(app)?;
         ensure_ready(&recipe)?;
-        let mut file = self.load()?;
-        if file.profiles.iter().any(|p| p.app == app && p.adopted) {
-            return Err(UserError::new("error_already_kept").with("app", &recipe.name).into());
-        }
         let data_dir = self
             .default_data_dir(&recipe)
             .ok_or_else(|| UserError::new("error_no_default_folder").with("app", &recipe.name))?;
-        let profile = Profile {
-            id: profile::unique_id(name, &file.profiles, |_| false),
-            name: name.to_string(),
-            colour: colour.to_string(),
-            app: app.to_string(),
-            data_dir,
-            config_dir: self.default_config_dir(&recipe),
-            adopted: true,
-            last_opened_at: 0,
-            created_folders: vec![],
-        };
-        file.profiles.push(profile.clone());
-        self.save(&file)?;
-        Ok(profile)
+        self.change(|file| {
+            if file.profiles.iter().any(|p| p.app == app && p.adopted) {
+                return Err(UserError::new("error_already_kept").with("app", &recipe.name).into());
+            }
+            let profile = Profile {
+                id: profile::unique_id(name, &file.profiles, |_| false),
+                name: name.to_string(),
+                colour: colour.to_string(),
+                app: app.to_string(),
+                data_dir,
+                config_dir: self.default_config_dir(&recipe),
+                adopted: true,
+                last_opened_at: 0,
+                created_folders: vec![],
+            };
+            file.profiles.push(profile.clone());
+            Ok(profile)
+        })
     }
 
     pub fn add_profile(&self, new: NewProfile) -> Result<Profile> {
         let recipe = self.recipe(new.app)?;
         ensure_ready(&recipe)?;
-        let mut file = self.load()?;
-        let makes_config = new.existing_config_dir.is_none() && recipe.supports_config_dir();
-        let planned = |id: &str| {
-            let data = new.existing_data_dir.is_none().then(|| self.new_folder(self.default_data_dir(&recipe), id, "data"));
-            let config = makes_config.then(|| self.new_folder(self.default_config_dir(&recipe), id, "config"));
-            (data, config)
-        };
-        let id = profile::unique_id(new.name, &file.profiles, |id| {
-            let (data, config) = planned(id);
-            data.into_iter().chain(config).any(|folder| folder.exists())
-        });
-        let (made_data, made_config) = planned(&id);
-        let data_dir = new.existing_data_dir.or_else(|| made_data.clone()).expect("a data folder is either given or made");
-        check_data_dir(&recipe, &data_dir, &file.profiles)?;
-        let config_dir = new.existing_config_dir.or_else(|| made_config.clone());
-        std::fs::create_dir_all(&data_dir).with_context(|| format!("creating {}", data_dir.display()))?;
-        if let Some(dir) = &config_dir {
-            std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
-        }
-        if let Some(dir) = &made_config {
-            self.write_instructions(&recipe, new.name, dir)?;
-        }
-        let created_folders: Vec<PathBuf> = made_data.into_iter().chain(made_config).collect();
-        let profile = Profile {
-            id,
-            name: new.name.to_string(),
-            colour: new.colour.to_string(),
-            app: new.app.to_string(),
-            data_dir,
-            config_dir,
-            adopted: false,
-            last_opened_at: 0,
-            created_folders,
-        };
-        file.profiles.push(profile.clone());
-        self.save(&file)?;
-        Ok(profile)
+        self.change(|file| {
+            let makes_config = new.existing_config_dir.is_none() && recipe.supports_config_dir();
+            let planned = |id: &str| {
+                let data = new.existing_data_dir.is_none().then(|| self.new_folder(self.default_data_dir(&recipe), id, "data"));
+                let config = makes_config.then(|| self.new_folder(self.default_config_dir(&recipe), id, "config"));
+                (data, config)
+            };
+            let id = profile::unique_id(new.name, &file.profiles, |id| {
+                let (data, config) = planned(id);
+                data.into_iter().chain(config).any(|folder| folder.exists())
+            });
+            let (made_data, made_config) = planned(&id);
+            let data_dir = new.existing_data_dir.or_else(|| made_data.clone()).expect("a data folder is either given or made");
+            check_data_dir(&recipe, &data_dir, &file.profiles)?;
+            let config_dir = new.existing_config_dir.or_else(|| made_config.clone());
+            std::fs::create_dir_all(&data_dir).with_context(|| format!("creating {}", data_dir.display()))?;
+            if let Some(dir) = &config_dir {
+                std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
+            }
+            if let Some(dir) = &made_config {
+                self.write_instructions(&recipe, new.name, dir)?;
+            }
+            let created_folders: Vec<PathBuf> = made_data.into_iter().chain(made_config).collect();
+            let profile = Profile {
+                id,
+                name: new.name.to_string(),
+                colour: new.colour.to_string(),
+                app: new.app.to_string(),
+                data_dir,
+                config_dir,
+                adopted: false,
+                last_opened_at: 0,
+                created_folders,
+            };
+            file.profiles.push(profile.clone());
+            Ok(profile)
+        })
     }
 
     /// Takes the profile off the list and never touches its folders. Folders Twiins made show up in `space` until freed.
     pub fn remove_profile(&self, id: &str) -> Result<Profile> {
-        let mut file = self.load()?;
-        let index = position(&file.profiles, id)?;
-        let profile = file.profiles.remove(index);
-        if !self.owned_folders(&profile).is_empty() {
-            file.removed.retain(|old| old.id != profile.id);
-            file.removed.push(profile.clone());
-        }
-        self.save(&file)?;
+        let _one_at_a_time = self.lock(COPIES_LOCK)?;
+        let profile = self.change(|file| {
+            let index = position(&file.profiles, id)?;
+            let profile = file.profiles.remove(index);
+            if !self.owned_folders(&profile).is_empty() {
+                file.removed.retain(|old| old.id != profile.id);
+                file.removed.push(profile.clone());
+            }
+            Ok(profile)
+        })?;
         if !app_copy::in_use(&self.root, &profile.id, &self.system.processes()) {
             app_copy::remove(&self.root, &profile.id)?;
         }
@@ -642,21 +716,16 @@ impl<S: System> Twiins<S> {
     }
 
     pub fn restore_removed(&self, id: &str) -> Result<Profile> {
-        let mut file = self.load()?;
-        let profile = file.removed.remove(position(&file.removed, id)?);
-        if file.profiles.iter().any(|existing| existing.id == profile.id) {
-            return Err(UserError::new("error_profile_exists").with("name", &profile.name).into());
-        }
-        file.profiles.push(profile.clone());
-        self.save(&file)?;
+        let file = self.load()?;
+        let profile = file.removed[position(&file.removed, id)?].clone();
+        self.restore_profile(profile.clone())?;
         Ok(profile)
     }
 
     /// Moves the folders Twiins made for a removed profile to the Trash, never straight to deletion.
     pub fn free_space(&self, id: &str) -> Result<()> {
-        let mut file = self.load()?;
-        let index = position(&file.removed, id)?;
-        let profile = file.removed[index].clone();
+        let file = self.load()?;
+        let profile = file.removed[position(&file.removed, id)?].clone();
         let folders = self.owned_folders(&profile);
         let in_use = self.system.processes().iter().any(|process| folders.iter().any(|folder| process.command.contains(&*folder.to_string_lossy())));
         if in_use {
@@ -665,42 +734,49 @@ impl<S: System> Twiins<S> {
         for folder in folders.iter().filter(|folder| folder.exists()) {
             self.system.trash(folder)?;
         }
-        file.removed.remove(index);
-        self.save(&file)
+        self.change(|file| {
+            file.removed.retain(|old| old.id != id);
+            Ok(())
+        })
     }
 
     /// Puts back a profile that was just removed, pointing at the same folders.
     pub fn restore_profile(&self, profile: Profile) -> Result<()> {
-        let mut file = self.load()?;
-        if file.profiles.iter().any(|existing| existing.id == profile.id) {
-            return Err(UserError::new("error_profile_exists").with("name", &profile.name).into());
-        }
-        file.removed.retain(|old| old.id != profile.id);
-        file.profiles.push(profile);
-        self.save(&file)
+        let _one_at_a_time = self.lock(COPIES_LOCK)?;
+        self.change(|file| {
+            if file.profiles.iter().any(|existing| existing.id == profile.id) {
+                return Err(UserError::new("error_profile_exists").with("name", &profile.name).into());
+            }
+            file.removed.retain(|old| old.id != profile.id);
+            file.profiles.push(profile.clone());
+            Ok(())
+        })?;
+        if profile.last_opened_at > 0 { app_copy::expect(&self.root, &profile.id) } else { Ok(()) }
     }
 
     pub fn edit_profile(&self, id: &str, name: &str, colour: &str) -> Result<()> {
-        let mut file = self.load()?;
-        let index = position(&file.profiles, id)?;
-        file.profiles[index].name = name.to_string();
-        file.profiles[index].colour = colour.to_string();
-        self.save(&file)
+        self.change(|file| {
+            let index = position(&file.profiles, id)?;
+            file.profiles[index].name = name.to_string();
+            file.profiles[index].colour = colour.to_string();
+            Ok(())
+        })
     }
 
     /// Points the profile at other folders. From then on it always opens with those folders named.
     pub fn set_folders(&self, id: &str, data_dir: PathBuf, config_dir: Option<PathBuf>) -> Result<()> {
-        let mut file = self.load()?;
-        let index = position(&file.profiles, id)?;
-        let recipe = self.recipe(&file.profiles[index].app)?;
-        let others: Vec<Profile> = file.profiles.iter().filter(|p| p.id != id).cloned().collect();
-        check_data_dir(&recipe, &data_dir, &others)?;
-        std::fs::create_dir_all(&data_dir).with_context(|| format!("creating {}", data_dir.display()))?;
-        let profile = &mut file.profiles[index];
-        profile.data_dir = data_dir;
-        profile.config_dir = config_dir.filter(|_| recipe.supports_config_dir());
-        profile.adopted = false;
-        self.save(&file)
+        self.change(|file| {
+            let index = position(&file.profiles, id)?;
+            let recipe = self.recipe(&file.profiles[index].app)?;
+            let others: Vec<Profile> = file.profiles.iter().filter(|p| p.id != id).cloned().collect();
+            check_data_dir(&recipe, &data_dir, &others)?;
+            std::fs::create_dir_all(&data_dir).with_context(|| format!("creating {}", data_dir.display()))?;
+            let profile = &mut file.profiles[index];
+            profile.data_dir = data_dir;
+            profile.config_dir = config_dir.filter(|_| recipe.supports_config_dir());
+            profile.adopted = false;
+            Ok(())
+        })
     }
 
     fn default_config_dir(&self, recipe: &Recipe) -> Option<PathBuf> {
@@ -738,23 +814,24 @@ impl<S: System> Twiins<S> {
     }
 
     pub fn open(&self, id: &str) -> Result<Profile> {
-        let mut file = self.load()?;
-        let index = position(&file.profiles, id)?;
-        let profile = file.profiles[index].clone();
+        let _one_at_a_time = self.lock(COPIES_LOCK)?;
+        let file = self.load()?;
+        let profile = file.profiles[position(&file.profiles, id)?].clone();
         let (recipe, app) = self.launchable(&profile)?;
-        let ids: Vec<&str> = file.profiles.iter().map(|p| p.id.as_str()).collect();
-        app_copy::remove_unused(&self.root, &ids, &self.system.processes())?;
-        let default_data_dir = self.default_data_dir(&recipe);
-        let executables = self.executables(&profile, &app);
-        match running_pid(&profile, &recipe, &executables, &self.system.processes(), default_data_dir.as_deref()) {
+        self.remove_unused_copies(&file)?;
+        match self.pid_of(&profile) {
             Some(pid) => self.system.bring_to_front(pid)?,
             None => {
                 let (args, env) = launch_plan(&profile, &recipe);
                 self.system.launch(&self.app_to_launch(&profile, &recipe, app)?, &args, &env)?;
             }
         }
-        file.profiles[index].last_opened_at = now();
-        self.save(&file)?;
+        self.change(|file| {
+            if let Some(opened) = file.profiles.iter_mut().find(|profile| profile.id == id) {
+                opened.last_opened_at = now();
+            }
+            Ok(())
+        })?;
         Ok(profile)
     }
 
@@ -859,7 +936,6 @@ fn expand_home(path: &str, home: &Path) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::app_copy::AppCopy;
     use crate::system::Process;
     use std::cell::RefCell;
     use std::collections::BTreeMap;
@@ -877,6 +953,7 @@ mod tests {
         copies_made: RefCell<Vec<AppCopy>>,
         keychain_shares: RefCell<Vec<(String, PathBuf, String)>>,
         keychain_refused: bool,
+        copying_fails: bool,
         home: Option<PathBuf>,
         trashed: RefCell<Vec<PathBuf>>,
     }
@@ -925,10 +1002,14 @@ mod tests {
             Ok(std::fs::remove_dir_all(path)?)
         }
         fn make_copy(&self, _source: &InstalledApp, copy: &AppCopy, _signing: &Path) -> Result<()> {
+            if self.copying_fails {
+                return Err(UserError::new("error_copy_failed").into());
+            }
             std::fs::create_dir_all(copy.app_path.join("Contents/MacOS"))?;
             self.copies_made.borrow_mut().push(copy.clone());
             Ok(())
         }
+        fn register_app(&self, _app_path: &Path) {}
         fn share_keychain_items(&self, service: &str, copy: &InstalledApp, prompt: &system::KeychainPrompt) -> Result<()> {
             if self.keychain_refused {
                 return Err(UserError::new("error_keychain_refused").into());
@@ -1629,5 +1710,123 @@ mod tests {
         assert!(twiins.sessions_to_carry("acme").unwrap().is_none());
         std::fs::remove_dir_all(root).unwrap();
         std::fs::remove_dir_all(home).unwrap();
+    }
+
+    /// A root where the profile "Personal" was opened once, so its copy exists.
+    fn root_with_a_copy(label: &str) -> PathBuf {
+        let root = temp_root(label);
+        let system = FakeSystem::default();
+        let twiins = Twiins::with_root(&system, root.clone());
+        twiins.add_profile(new_profile("Personal")).unwrap();
+        twiins.open("personal").unwrap();
+        root
+    }
+
+    fn forget_the_copys_folders(root: &Path) {
+        let record = root.join("apps/personal/copy.json");
+        let mut old: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&record).unwrap()).unwrap();
+        old.as_object_mut().unwrap().retain(|key, _| !key.starts_with("launch_"));
+        std::fs::write(&record, old.to_string()).unwrap();
+    }
+
+    fn folder_identity(path: &Path) -> u64 {
+        std::os::unix::fs::MetadataExt::ino(&std::fs::metadata(path).unwrap())
+    }
+
+    #[test]
+    fn a_copy_without_its_folders_is_repaired_without_opening_the_account_or_asking_for_anything() {
+        let root = root_with_a_copy("repair");
+        forget_the_copys_folders(&root);
+        let system = FakeSystem::default();
+        let twiins = Twiins::with_root(&system, root.clone());
+
+        twiins.repair_copies().unwrap();
+        twiins.repair_copies().unwrap();
+
+        assert_eq!(system.copies_made.borrow().len(), 1);
+        assert!(system.launches.borrow().is_empty() && system.keychain_shares.borrow().is_empty());
+        twiins.open("personal").unwrap();
+        assert_eq!(system.copies_made.borrow().len(), 1);
+        assert_eq!(system.keychain_shares.borrow().len(), 1, "the question waits until the account is opened from Twiins");
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_copy_in_use_is_repaired_once_it_closes() {
+        let root = root_with_a_copy("repair-in-use");
+        forget_the_copys_folders(&root);
+        let executable = root.join(COPY_OF_PERSONAL).join("Contents/MacOS/Claude");
+        let open = FakeSystem { processes: vec![Process { pid: 60, command: executable.display().to_string() }], ..Default::default() };
+        Twiins::with_root(&open, root.clone()).repair_copies().unwrap();
+        assert!(open.copies_made.borrow().is_empty());
+
+        let closed = FakeSystem::default();
+        Twiins::with_root(&closed, root.clone()).repair_copies().unwrap();
+        assert_eq!(closed.copies_made.borrow().len(), 1);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn repairing_never_makes_a_copy_for_an_account_that_was_never_opened() {
+        let root = temp_root("repair-unopened");
+        let system = FakeSystem::default();
+        let twiins = Twiins::with_root(&system, root.clone());
+        twiins.add_profile(new_profile("Personal")).unwrap();
+        twiins.repair_copies().unwrap();
+        assert!(system.copies_made.borrow().is_empty());
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_copy_follows_its_account_to_other_folders() {
+        let root = root_with_a_copy("repair-moved");
+        let system = FakeSystem::default();
+        let twiins = Twiins::with_root(&system, root.clone());
+        twiins.set_folders("personal", root.join("moved/data"), Some(root.join("moved/config"))).unwrap();
+
+        twiins.repair_copies().unwrap();
+
+        assert_eq!(system.copies_made.borrow()[0].launch_args, vec![format!("--user-data-dir={}", root.join("moved/data").display())]);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn renaming_keeps_the_same_copy_folder_so_the_dock_can_follow_it() {
+        let root = root_with_a_copy("rename-copy");
+        let before = folder_identity(&root.join(COPY_OF_PERSONAL));
+        let system = FakeSystem::default();
+        let twiins = Twiins::with_root(&system, root.clone());
+        twiins.edit_profile("personal", "Home", "green").unwrap();
+
+        twiins.repair_copies().unwrap();
+
+        assert!(!root.join(COPY_OF_PERSONAL).exists());
+        assert_eq!(folder_identity(&root.join("apps/personal/Claude Home.app")), before);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_copy_that_cannot_be_remade_leaves_the_previous_one_in_place() {
+        let root = root_with_a_copy("failed-remake");
+        let system = FakeSystem { claude_version: Some("2.0"), copying_fails: true, ..Default::default() };
+        let twiins = Twiins::with_root(&system, root.clone());
+        assert!(twiins.repair_copies().is_err());
+        assert!(root.join(COPY_OF_PERSONAL).join("Contents/MacOS").is_dir());
+        assert!(app_copy::built(&root, "personal").is_some());
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn undoing_a_removal_brings_the_copy_back() {
+        let root = root_with_a_copy("undo-copy");
+        let system = FakeSystem::default();
+        let twiins = Twiins::with_root(&system, root.clone());
+        let removed = twiins.remove_profile("personal").unwrap();
+        twiins.restore_profile(removed).unwrap();
+
+        twiins.repair_copies().unwrap();
+
+        assert!(root.join(COPY_OF_PERSONAL).is_dir());
+        std::fs::remove_dir_all(root).unwrap();
     }
 }
