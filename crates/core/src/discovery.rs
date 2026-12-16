@@ -12,6 +12,8 @@ use std::time::UNIX_EPOCH;
 
 /// Files a session's helpers write beside it.
 const HELPER_PREFIX: &str = "agent-";
+/// The app keeps deleted sessions and its own settings beside the records.
+const RECORD_PREFIX: &str = "local_";
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct Discovery {
@@ -143,7 +145,7 @@ fn home_of<'a>(sessions: &[Session], folders: &'a [SettingsFolder]) -> Option<&'
 fn sessions(account: &Path, folders: &[SettingsFolder], unreadable: &mut Vec<PathBuf>) -> Result<Vec<Session>> {
     let mut sessions = vec![];
     for group in folders_in(account)? {
-        for path in entries(&group)?.into_iter().filter(|path| has_extension(path, "json")) {
+        for path in entries(&group)?.into_iter().filter(|path| has_extension(path, "json") && name_of(path).is_some_and(|name| name.starts_with(RECORD_PREFIX))) {
             let Some(record) = std::fs::read(&path).ok().and_then(|text| serde_json::from_slice::<Record>(&text).ok()) else {
                 unreadable.push(path);
                 continue;

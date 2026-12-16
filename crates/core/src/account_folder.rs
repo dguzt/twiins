@@ -86,9 +86,32 @@ pub fn copy_missing(from: &Path, to: &Path) -> Result<()> {
         if let Some(parent) = to.parent() {
             std::fs::create_dir_all(parent)?;
         }
-        std::fs::copy(from, to).with_context(|| format!("copying {}", from.display()))?;
+        place(to, |partial| std::fs::copy(from, partial).map(|_| ())).with_context(|| format!("copying {}", from.display()))?;
     }
     Ok(())
+}
+
+pub fn write_missing(to: &Path, text: &[u8]) -> Result<()> {
+    if to.exists() {
+        return Ok(());
+    }
+    if let Some(parent) = to.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    place(to, |partial| std::fs::write(partial, text)).with_context(|| format!("writing {}", to.display()))
+}
+
+/// Fills a file beside `to` and gives it the name only when whole, never replacing a file that appeared meanwhile.
+fn place(to: &Path, fill: impl FnOnce(&Path) -> std::io::Result<()>) -> std::io::Result<()> {
+    let mut partial = to.as_os_str().to_owned();
+    partial.push(".twiins-partial");
+    let partial = PathBuf::from(partial);
+    let placed = fill(&partial).and_then(|()| match std::fs::hard_link(&partial, to) {
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => Ok(()),
+        linked => linked,
+    });
+    let _ = std::fs::remove_file(&partial);
+    placed
 }
 
 fn written_by_twiins(path: &Path) -> bool {

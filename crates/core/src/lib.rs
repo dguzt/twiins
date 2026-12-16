@@ -12,6 +12,7 @@ pub mod recipe;
 pub mod setup;
 mod signing;
 pub mod system;
+pub mod transfer;
 
 use anyhow::{Context, Result};
 use error::UserError;
@@ -454,6 +455,9 @@ impl<S: System> Twiins<S> {
                 let mixed = recipe.is_some_and(|recipe| self.mixes_folders(recipe, &profile.data_dir, profile.config_dir.as_deref()));
                 if mixed {
                     warnings.push(UserError::new("warning_mixed_folders").with("app", &app_name));
+                }
+                if recipe.is_some_and(|recipe| self.shadows_original(recipe, profile)) {
+                    warnings.push(UserError::new("warning_beside_original").with("app", &app_name));
                 }
                 if let (Some(recipe), Some(pid)) = (recipe, pid) {
                     if self.runs_with_another_accounts_settings(profile, recipe, pid, &processes) {
@@ -952,6 +956,25 @@ impl<S: System> Twiins<S> {
     fn mixes_folders(&self, recipe: &Recipe, data_dir: &Path, config_dir: Option<&Path>) -> bool {
         let usual_config_dir = self.default_config_dir(recipe);
         self.default_data_dir(recipe).as_deref() == Some(data_dir) && config_dir.is_some() && config_dir != usual_config_dir.as_deref()
+    }
+
+    /// A window of its own on the app's usual settings, which keeps the app's usual window from being added.
+    fn shadows_original(&self, recipe: &Recipe, profile: &Profile) -> bool {
+        profile.config_dir.is_some() && profile.config_dir == self.default_config_dir(recipe) && Some(&profile.data_dir) != self.default_data_dir(recipe).as_ref()
+    }
+
+    /// Makes the profile the app's usual window. Its old data folder stays as it is.
+    pub fn use_original(&self, id: &str) -> Result<()> {
+        let _one_at_a_time = self.lock(COPIES_LOCK)?;
+        let profile = self.closed_profile(id)?;
+        let recipe = self.recipe(&profile.app)?;
+        let in_use = app_copy::in_use(&self.root, id, &self.system.processes());
+        if in_use {
+            return Err(UserError::new("error_close_first").with("name", &profile.name).into());
+        }
+        let usual = self.default_data_dir(&recipe).ok_or_else(|| UserError::new("error_no_default_folder").with("app", &recipe.name))?;
+        self.set_folders(id, usual, self.default_config_dir(&recipe))?;
+        app_copy::remove(&self.root, id)
     }
 
     fn check_folders(&self, recipe: &Recipe, data_dir: &Path, config_dir: Option<&Path>, others: &[Profile]) -> Result<()> {

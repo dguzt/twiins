@@ -61,6 +61,12 @@ pub struct AccountFolder {
     pub session_records: Option<String>,
     #[serde(default)]
     pub session_record_key: Option<String>,
+    /// Folder in the data folder that records may point into.
+    #[serde(default)]
+    pub session_notes: Option<String>,
+    /// File beside the records that says which ones are archived.
+    #[serde(default)]
+    pub session_index: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize, Serialize)]
