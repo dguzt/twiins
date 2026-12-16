@@ -9,18 +9,22 @@
 ## Use it
 
 1. Download Twiins.dmg, open it and drag Twiins to Applications.
-2. Click the Twiins icon in the menu bar, choose "Profiles…", and add an account with a name and a colour.
-3. Open it: a new Claude window opens signed out. Sign in with the other account.
+2. Open Twiins. It finds the Claude accounts already on the Mac: choose which one stays in the original Claude and add the others, or a new one, with a name and a colour.
+3. Open an added account: a new Claude window opens signed out. Sign in with that account.
+
+Later, choose "Accounts" from the Twiins icon in the menu bar.
 
 Each extra account opens from its own copy of Claude with a letter on its icon, so the Dock and Cmd-Tab tell them apart. Twiins updates itself from GitHub releases.
 
 ## What it touches
 
 - It never changes the installed Claude app and never sees passwords: sign-in happens inside Claude.
-- Per account it creates `~/.claude-<name>` (Claude Code sessions, skills, settings, plus a CLAUDE.md note), `~/Library/Application Support/Claude-<name>` (sign-in), a `claude-<name>` terminal command in `~/.local/bin`, and a Dock copy under `~/Library/Application Support/Twiins/apps`.
-- Optional: it can route `claude://` sign-in links to the right account. Links are never saved.
+- One account can stay in the original Claude, with its usual folders and the plain `claude` command.
+- Per extra account it creates `~/.claude-<name>` (Claude Code sessions, skills, settings, plus a CLAUDE.md note; an existing `~/.claude-<name>` can be used instead), `~/Library/Application Support/Claude-<name>` (sign-in), an optional `claude-<name>` terminal command in `~/.local/bin`, and a Dock copy under `~/Library/Application Support/Twiins/apps`.
+- With two or more accounts it receives `claude://` sign-in links and, if several are open, asks which one the link is for. This can be switched off. Links are never saved.
+- On request, it copies an account's Claude Code sessions from the original Claude to that same account's own folders. Both windows must be closed. It backs up first, never replaces a file and only reads the original. It does not copy between different accounts and cannot undo a copy.
 - Its only network use is checking GitHub for new versions.
-- Removing an account or Twiins never deletes an account's folders; it moves them to the Trash only when the user asks.
+- Removing an account or Twiins never deletes an account's folders; it moves the ones it created to the Trash only when the user asks.
 
 ## Limits
 
@@ -30,7 +34,7 @@ Each extra account opens from its own copy of Claude with a letter on its icon, 
 ## Docs
 
 - [Home](https://twiins.danielguzman.io/): what Twiins is and the three steps to use it
-- [How it works](https://twiins.danielguzman.io/how-it-works/): the folders it makes, how it opens each account, how sign-in links are routed
+- [How it works](https://twiins.danielguzman.io/how-it-works/): the folders it makes, how it opens each account, how sign-in links are routed, how sessions are copied
 - [Uninstall](https://twiins.danielguzman.io/uninstall/): four steps to remove it and the folders to clean up
 - [Download](https://github.com/dguzt/twiins/releases/latest/download/Twiins.dmg): latest Twiins.dmg
 - [Source code](https://github.com/dguzt/twiins): Rust core and CLI, Tauri menu bar app, Swift link helper

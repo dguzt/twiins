@@ -385,6 +385,8 @@ footer {
   .scrolly-steps li { min-height: 0; opacity: 1; }
   .step-shot { display: block; width: 100%; margin-bottom: 14px; }
   .step-shot img { opacity: 1; }
+  .step-shot .lights { top: 8px; left: 10px; gap: 5px; }
+  .step-shot .lights i { width: 8px; height: 8px; }
 }
 @media (prefers-reduced-motion: reduce) { .shot img, .scrolly-steps li { transition: none; } }
 main { position: relative; isolation: isolate; }
