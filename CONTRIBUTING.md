@@ -36,36 +36,36 @@ The website lives in `site/` (Astro): `cd site && npm ci && npm run dev`.
 
 | Path | Contents |
 |---|---|
-| `crates/core` | Profiles, launching, finding running copies, link routing decisions |
+| `crates/core` | Accounts, launching, finding running copies, link routing decisions |
 | `crates/cli` | The `twiins` command-line tool |
-| `app` | The menu bar app (Tauri) and its profiles window |
+| `app` | The menu bar app (Tauri) and its accounts window |
 | `helper` | The Swift app that receives sign-in links and delivers each to one window |
 | `recipes` | How Twiins opens Claude: its folders, launch flags and session files |
 | `locales` | One file per language: English, Spanish and Portuguese |
-| `site` | The website, deployed to GitHub Pages |
+| `site` | The website, deployed to Cloudflare |
 
-## What a profile is
+## What an account is
 
-A name, a colour, a data folder and a config folder. Profiles are listed in `~/Library/Application Support/Twiins/profiles.json`.
+A name, a colour, a data folder and a config folder. Accounts are listed in `~/Library/Application Support/Twiins/profiles.json`.
 
-A new profile called Acme gets two folders of its own, beside Claude's usual ones:
+A new account called Acme gets two folders of its own, beside Claude's usual ones:
 
 | Folder | What lives there |
 |---|---|
 | `~/Library/Application Support/Claude-acme` | Sign-in and the Code tab's list of sessions |
 | `~/.claude-acme` | Claude Code: sessions, history, skills, plugins and settings |
 
-- `~/.claude-acme/CLAUDE.md` tells Claude where this account's sessions are. Twiins writes it once and never replaces one that exists. If a folder with that name exists, the profile becomes `acme-2`.
+- `~/.claude-acme/CLAUDE.md` tells Claude where this account's sessions are. Twiins writes it once and never replaces one that exists. If a folder with that name exists, the account becomes `acme-2`.
 - `~/.local/bin/claude-acme` opens Claude Code on `~/.claude-acme`. Plain `claude` stays as it was. Twiins never overwrites a file it did not write there.
-- A profile made from your current install, or from folders you already have, uses them as they are: never moved, deleted or written into.
-- A copy starts with `Contents/MacOS/twiins-launch`, a script that opens Claude's own executable with the profile's `--user-data-dir` and `CLAUDE_CONFIG_DIR`, so it opens on the right account from the Dock or Finder too.
-- The installed Claude always uses `Claude` and `~/.claude`. A profile cannot pair Claude's usual data folder with other settings; ones made by older versions keep working from Twiins, with a warning.
-- Removing a profile only takes it off the list. Settings › Space can restore it or move its folders to the Trash after a warning. Twiins never deletes a folder outright.
-- Twiins' own folder, `~/Library/Application Support/Twiins`, keeps only what it can make again: the app copies, the certificate that signs them and the list of profiles.
+- An account made from the original Claude, or from folders you already have, uses them as they are: never moved, deleted or written into.
+- A copy starts with `Contents/MacOS/twiins-launch`, a script that opens Claude's own executable with the account's `--user-data-dir` and `CLAUDE_CONFIG_DIR`, so it opens on the right account from the Dock or Finder too.
+- The installed Claude always uses `Claude` and `~/.claude`. An account cannot pair Claude's usual data folder with other settings; ones made by older versions keep working from Twiins, with a warning.
+- Removing an account only takes it off the list. Sessions and space can restore it or move its folders to the Trash after a warning. Twiins never deletes a folder outright.
+- Twiins' own folder, `~/Library/Application Support/Twiins`, keeps the app copies, the certificate that signs them, the list of accounts and the backups made before copying sessions.
 
 ## Sign-in links
 
-With several Claude windows open, macOS gives a sign-in link to one of them, often the wrong one. With "Send sign-in links to the right profile" on, the helper receives `claude://` links. It comes on with the second account, unless the person switched it off. Claude takes the links back every time it starts, so Twiins checks every few seconds and recovers them while it is running. With one profile open the link goes straight to it; with several, Twiins asks which. Turning it off gives the links back to Claude.
+With several Claude windows open, macOS gives a sign-in link to one of them, often the wrong one. With "Send sign-in links to the right account" on, the helper receives `claude://` links. It comes on with the second account, unless the person switched it off. Claude takes the links back every time it starts, so Twiins checks every few seconds and recovers them while it is running. With one account open the link goes straight to it; with several, Twiins asks which. Turning it off gives the links back to Claude.
 
 ## Command line
 
@@ -73,16 +73,16 @@ With several Claude windows open, macOS gives a sign-in link to one of them, oft
 
 | Command | What it does |
 |---|---|
-| `twiins list` | Profiles and whether each is running |
-| `twiins adopt Work` | Keep the current install as a profile, in place |
-| `twiins add Personal --colour orange` | Create a profile with its own folders |
+| `twiins list` | Accounts and whether each is running |
+| `twiins adopt Work` | Keep the original Claude as an account, in place |
+| `twiins add Personal --colour orange` | Create an account with its own folders |
 | `twiins open personal` | Open, or bring to the front |
-| `twiins edit personal --name Home --colour green` | Rename a profile or change its colour |
-| `twiins health` | Check that every profile can open |
+| `twiins edit personal --name Home --colour green` | Rename an account or change its colour |
+| `twiins health` | Check that every account can open |
 | `twiins remove personal` | Remove from the list; its folders and sessions stay |
-| `twiins space` | Removed profiles whose folders are still on your Mac |
-| `twiins restore personal` | Put a removed profile back |
-| `twiins free personal` | Move a removed profile's folders to the Trash, after asking |
+| `twiins space` | Removed accounts whose folders are still on your Mac |
+| `twiins restore personal` | Put a removed account back |
+| `twiins free personal` | Move a removed account's folders to the Trash, after asking |
 | `twiins links claim` / `release` / `status` | Turn link routing on or off, or check it |
 
 ## Rules for code
@@ -103,4 +103,4 @@ With several Claude windows open, macOS gives a sign-in link to one of them, oft
 
 ## Reporting a problem
 
-In the app, the error banner has a "Copy details" button. Paste that into your report. It contains versions and counts, never names, folders or links.
+In the app, the error notice has a "Copy details" button. Paste that into your report. It contains versions and counts, never names, folders or links.

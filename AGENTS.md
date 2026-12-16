@@ -12,7 +12,7 @@ Twiins runs Claude desktop several times on one Mac, each copy with its own acco
 | `helper` | Swift app that receives `claude://` sign-in links and routes them. |
 | `recipes/claude.toml` | How Twiins finds and opens Claude. |
 | `locales` | Every user-facing string, in `en`, `es` and `pt`. |
-| `site` | Landing page (Astro), deployed to GitHub Pages. |
+| `site` | Landing page (Astro), deployed to Cloudflare. |
 
 ## Commands
 

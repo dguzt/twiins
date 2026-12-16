@@ -26,7 +26,7 @@ pub fn build(problem_code: &str) -> String {
         format!("macOS {}", macos_version()),
         format!("Language: {}", twiins.language().unwrap_or("en")),
         format!("Problem: {problem_code}"),
-        format!("Profiles: {} ({open_count} open)", profiles.len()),
+        format!("Accounts: {} ({open_count} open)", profiles.len()),
         format!("Link routing: {}", if twiins.links_come_to_twiins().unwrap_or(false) { "on" } else { "off" }),
         format!("Apps: {}", apps.join(", ")),
     ]
