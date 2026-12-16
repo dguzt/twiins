@@ -159,6 +159,7 @@ input[type="radio"], input[type="checkbox"] { width: 16px; height: 16px; margin:
 .sessions:focus-visible { outline-offset: -2px; }
 .sessions li { display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 16px; }
 .sessions li:hover { background: var(--raise); }
+.waiting { padding-top: 12px; border-top: 1px solid var(--line); }
 
 .scrim { position: fixed; inset: 0; background: var(--scrim); display: grid; place-items: center; z-index: 5; padding: 20px; }
 .dialog {
@@ -167,10 +168,11 @@ input[type="radio"], input[type="checkbox"] { width: 16px; height: 16px; margin:
 }
 .dialog:focus { outline: none; }
 .dialog, .dialog form { display: flex; flex-direction: column; gap: 16px; }
-.dialog .end { display: flex; justify-content: flex-end; gap: 8px; }
+.dialog .end { display: flex; justify-content: flex-end; gap: 8px; position: sticky; bottom: -20px; margin: -8px -20px -20px; padding: 8px 20px 20px; background: var(--card); }
 .dialog .line { padding-inline: 14px; min-height: 40px; }
 
 .toasts { position: fixed; left: 20px; right: 20px; bottom: 20px; z-index: 6; display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }
+.scrim:not([hidden]) ~ .toasts { bottom: auto; top: 20px; }
 .toast {
   pointer-events: auto; max-width: 560px; display: flex; align-items: center; gap: 10px; padding: 6px 8px 6px 16px;
   background: var(--toast); color: var(--toast-ink); border-radius: 10px; box-shadow: var(--shadow);

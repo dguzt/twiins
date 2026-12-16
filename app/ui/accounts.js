@@ -3,15 +3,17 @@ import {
   notify, openDialog, paint, plural, sameName, shown, size, state, t, $,
 } from "./ui.js";
 import { refresh, run, show } from "./main.js";
+import { copySessions } from "./sessions.js";
 
 const OPENING_TIMEOUT_MS = 30000;
 const PREVIEW_AFTER_MS = 200;
-const FIXABLE = ["warning_mixed_folders", "warning_folder_missing"];
+const FIXABLE = ["warning_mixed_folders", "warning_beside_original", "warning_folder_missing"];
 const SHORT_STATUS = {
   warning_wrong_folder: "status_wrong_folder",
   warning_opened_outside: "status_opened_outside",
   warning_outdated: "status_outdated",
   warning_mixed_folders: "status_mixed_folders",
+  warning_beside_original: "status_beside_original",
   warning_folder_missing: "status_folder_missing",
 };
 
@@ -19,6 +21,7 @@ const opening = new Map();
 let reopening = null;
 let menu = null;
 let found = { folders: [], original: true };
+let copyable = {};
 
 export const account = (id) => state.profiles.find((profile) => profile.id === id);
 export const needsAttention = () => state.profiles.some((p) => p.needs_reopen || fixFor(p));
@@ -51,9 +54,10 @@ export const hasCommand = (p) => p.command?.usual || hasOwnCommand(p);
 function menuItems(p) {
   const item = (action, label, style = "") => html`<button type="button" role="menuitem" class="item ${style}" data-do="${action}" data-id="${p.id}" data-key="${action}-${p.id}">${label}</button>`;
   return html`<div class="menu" role="menu">
-    ${(p.needs_reopen || fixFor(p) === "warning_mixed_folders") && item("open", t(p.pid ? "show" : "open"))}
+    ${(p.needs_reopen || ["warning_mixed_folders", "warning_beside_original"].includes(fixFor(p))) && item("open", t(p.pid ? "show" : "open"))}
     ${p.needs_reopen && fixFor(p) && item("ask-reopen", t("reopen"))}
     ${item("edit", t("edit"))}
+    ${!p.adopted && item("copy-sessions", t("copy_sessions"))}
     ${p.command && !p.command.usual && item("toggle-command", t(p.no_terminal_command || p.command.taken ? "command_create" : "command_remove"))}
     ${item("show-space", t("see_space"))}
     ${item("ask-remove", t("remove_from_twiins"), "bad")}
@@ -68,7 +72,8 @@ function row(p) {
     ${mainButton(p)}
     <button type="button" class="icon-button" data-do="menu" data-id="${p.id}" data-key="menu-${p.id}" aria-haspopup="menu" aria-expanded="${String(menu === p.id)}" aria-label="${t("more_actions", { name: p.name })}">
       <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="3" cy="8" r="1.4"/><circle cx="8" cy="8" r="1.4"/><circle cx="13" cy="8" r="1.4"/></svg>
-    </button></div>${menu === p.id && menuItems(p)}</li>`;
+    </button></div>${copyable[p.id] > 0 && html`<div class="row waiting"><span class="grow muted number">${plural("sessions_in_original", copyable[p.id])}</span>
+      <button type="button" class="button" data-do="copy-sessions" data-id="${p.id}" data-key="copy-${p.id}" aria-label="${t("copy_sessions")}: ${p.name}">${t("copy_sessions")}</button></div>`}${menu === p.id && menuItems(p)}</li>`;
 }
 
 function suggestions() {
@@ -91,6 +96,9 @@ export function accountsPage() {
 
 export async function lookForMore() {
   found = await invoke("find_accounts", { appId: CLAUDE });
+  const separate = state.profiles.filter((p) => !p.adopted);
+  const counts = separate.map((p) => invoke("sessions_to_copy", { id: p.id }).then((plan) => [p.id, plan.ready.length], () => [p.id, 0]));
+  copyable = Object.fromEntries(await Promise.all(counts));
 }
 
 export function closeMenu() {
@@ -204,15 +212,38 @@ async function askReopen(p) {
   });
 }
 
+function askUseOriginal(p) {
+  const title = t("beside_original_title", { name: p.name });
+  const choices = [["original", t("use_original")], ["remove", t("remove_from_twiins")]];
+  openDialog(title, html`<form><div class="column tight"><h2>${title}</h2>${paragraph(t("beside_original_detail", { name: p.name }))}</div>
+    <fieldset class="card" aria-label="${t("what_to_do")}">${choices.map(choiceLine)}</fieldset>
+    ${paragraph(t("fix_mixed_kept", { folder: shown(p.data_dir) }))}
+    ${dialogButtons(t("apply"))}</form>`, {
+    submit: () => {
+      if ($("dialog").querySelector("[name=fix]:checked").value === "remove") { askRemove(p); return null; }
+      return run(async () => {
+        await invoke("use_original", { id: p.id });
+        closeDialog();
+        notify(t("fixed", { name: p.name }));
+        await refresh();
+        await lookForMore();
+      });
+    },
+  });
+}
+
+const choiceLine = ([value, label], index) =>
+  html`<label class="line"><input type="radio" name="fix" value="${value}" ${index === 0 ? "checked" : ""}><span class="grow">${label}</span></label>`;
+
 function askFix(p) {
+  if (fixFor(p) === "warning_beside_original") { askUseOriginal(p); return; }
   const mixed = fixFor(p) === "warning_mixed_folders";
   const choices = mixed
     ? [["usual", t("fix_usual_settings")], ["own", t("fix_own_data")]]
     : [["choose", t("fix_choose_folder")], ["empty", t("fix_empty_folder")], ["remove", t("remove_from_twiins")]];
   const title = t(mixed ? "fix_mixed_title" : "fix_missing_title", { name: p.name });
   openDialog(title, html`<form><div class="column tight"><h2>${title}</h2>${mixed ? paragraph(t("fix_mixed_detail")) : html`<p class="muted mono">${shown(p.data_dir)}</p>`}</div>
-    <fieldset class="card" aria-label="${t("what_to_do")}">${choices.map(([value, label], index) =>
-      html`<label class="line"><input type="radio" name="fix" value="${value}" ${index === 0 ? "checked" : ""}><span class="grow">${label}</span></label>`)}</fieldset>
+    <fieldset class="card" aria-label="${t("what_to_do")}">${choices.map(choiceLine)}</fieldset>
     ${mixed && paragraph(t("fix_mixed_kept", { folder: shown(p.config_dir) }))}
     ${dialogButtons(t("apply"))}</form>`, {
     submit: () => {
@@ -280,7 +311,12 @@ export const accountActions = {
   },
   add: () => accountDialog({}),
   "add-found": ({ dataset }) => {
-    if (dataset.index === "original") { accountDialog({ original: true }); return; }
+    if (dataset.index === "original") {
+      const beside = state.profiles.find((p) => fixFor(p) === "warning_beside_original");
+      if (beside) askUseOriginal(beside);
+      else accountDialog({ original: true });
+      return;
+    }
     const { name, path } = found.folders[dataset.index];
     accountDialog({ name, folders: { data: null, config: path } });
   },
@@ -291,5 +327,6 @@ export const accountActions = {
   "toggle-command": ({ dataset }) => run(() => toggleCommand(account(dataset.id))),
   "ask-reopen": ({ dataset }) => run(() => askReopen(account(dataset.id))),
   "ask-fix": ({ dataset }) => askFix(account(dataset.id)),
+  "copy-sessions": ({ dataset }) => run(() => copySessions(account(dataset.id))),
   "ask-remove": ({ dataset }) => askRemove(account(dataset.id)),
 };

@@ -10,6 +10,7 @@ use tauri::{AppHandle, Manager};
 use twiins_core::i18n::{self, Texts, LANGUAGES};
 use twiins_core::profile::Profile;
 use twiins_core::setup::{NewAccount, PlannedAccount};
+use twiins_core::transfer::{CopiedSessions, OpenWindows, SessionCopy};
 use twiins_core::{Carry, LeftBehind, LinksState, NewProfile, ProfileStatus, SupportedApp, Usage};
 
 #[derive(serde::Serialize)]
@@ -332,6 +333,28 @@ pub fn give_own_data_folder(handle: AppHandle, id: String) -> Result<(), Problem
     twiins().give_own_data_folder(&id).map_err(explain)?;
     tray::refresh(&handle);
     Ok(())
+}
+
+#[tauri::command(async)]
+pub fn use_original(handle: AppHandle, id: String) -> Result<(), Problem> {
+    twiins().use_original(&id).map_err(explain)?;
+    tray::refresh(&handle);
+    Ok(())
+}
+
+#[tauri::command(async)]
+pub fn sessions_to_copy(id: String) -> Result<SessionCopy, Problem> {
+    twiins().sessions_to_copy(&id).map_err(explain)
+}
+
+#[tauri::command(async)]
+pub fn open_windows_for_copy(id: String) -> Result<OpenWindows, Problem> {
+    twiins().open_windows_for_copy(&id).map_err(explain)
+}
+
+#[tauri::command(async)]
+pub fn copy_sessions(id: String, records: Vec<PathBuf>) -> Result<CopiedSessions, Problem> {
+    twiins().copy_sessions(&id, &records).map_err(explain)
 }
 
 #[tauri::command(async)]

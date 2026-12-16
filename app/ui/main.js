@@ -146,7 +146,9 @@ async function start() {
 
 let checks = 0;
 start();
-window.addEventListener("focus", refresh);
+window.addEventListener("focus", async () => {
+  if (await refresh() && state.profiles.length && !isSettingUp()) await lookForMore().then(show).catch(() => {});
+});
 setInterval(() => {
   checks += 1;
   if (isWaiting() || checks % IDLE_REFRESH_EVERY === 0) refresh();

@@ -47,6 +47,10 @@ fn main() {
             commands::set_up,
             commands::set_terminal_command,
             commands::give_own_data_folder,
+            commands::use_original,
+            commands::sessions_to_copy,
+            commands::open_windows_for_copy,
+            commands::copy_sessions,
             commands::usage,
             commands::show_in_finder,
         ])
