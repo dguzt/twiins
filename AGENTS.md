@@ -8,7 +8,7 @@ Twiins runs Claude desktop several times on one Mac, each copy with its own acco
 |---|---|
 | `crates/core` | All behaviour. Talks to macOS only through the `System` trait. |
 | `crates/cli` | The `twiins` command. |
-| `app` | Tauri menu bar app. UI in `app/ui/index.html`, commands in `app/src`. |
+| `app` | Tauri menu bar app. UI in `app/ui`, plain HTML, CSS and ES modules, commands in `app/src`. |
 | `helper` | Swift app that receives `claude://` sign-in links and routes them. |
 | `recipes/claude.toml` | How Twiins finds and opens Claude. |
 | `locales` | Every user-facing string, in `en`, `es` and `pt`. |

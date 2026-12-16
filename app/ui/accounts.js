@@ -45,14 +45,15 @@ function mainButton(p) {
   return html`<button type="button" class="button" data-do="${action}" data-id="${p.id}" data-key="main-${p.id}" aria-label="${label}: ${p.name}" ${isOpening(p) ? "disabled" : ""}>${label}</button>`;
 }
 
-export const hasCommand = (p) => p.command && !p.command.taken && !p.no_terminal_command;
+const hasOwnCommand = (p) => p.command && !p.command.usual && !p.command.taken && !p.no_terminal_command;
+export const hasCommand = (p) => p.command?.usual || hasOwnCommand(p);
 
 function menuItems(p) {
   const item = (action, label, style = "") => html`<button type="button" role="menuitem" class="item ${style}" data-do="${action}" data-id="${p.id}" data-key="${action}-${p.id}">${label}</button>`;
   return html`<div class="menu" role="menu">
     ${(p.needs_reopen || fixFor(p) === "warning_mixed_folders") && item("open", t(p.pid ? "show" : "open"))}
     ${item("edit", t("edit"))}
-    ${p.command && item("toggle-command", t(p.no_terminal_command || p.command.taken ? "command_create" : "command_remove"))}
+    ${p.command && !p.command.usual && item("toggle-command", t(p.no_terminal_command || p.command.taken ? "command_create" : "command_remove"))}
     ${item("show-space", t("see_space"))}
     ${item("ask-remove", t("remove_from_twiins"), "bad")}
   </div>`;
@@ -152,7 +153,7 @@ function accountDialog({ editing = null, name = "", folders = { data: null, conf
     await lookForMore();
   };
 
-  openDialog(title, content(), {
+  const isOpen = openDialog(title, content(), {
     input: check,
     submit: () => !taken() && form.name.trim() && run(save),
     "pick-colour": (button) => { form.colour = button.dataset.value; redraw(); $("dialog").querySelector(`[data-value="${form.colour}"]`).focus(); },
@@ -161,7 +162,7 @@ function accountDialog({ editing = null, name = "", folders = { data: null, conf
     "choose-folder": (button) => run(async () => {
       const kind = button.dataset.value;
       const folder = await invoke("choose_folder", { prompt: t(`choose_folder_${kind}_prompt`) });
-      if (folder) { form.folders[kind] = folder; redraw(); }
+      if (folder && isOpen()) { form.folders[kind] = folder; redraw(); }
     }),
     "back-up": () => run(async () => {
       const destination = await invoke("choose_folder", { prompt: t("back_up_prompt") });
@@ -170,8 +171,8 @@ function accountDialog({ editing = null, name = "", folders = { data: null, conf
       notify(t("backed_up", { folder: shown(made) }));
     }),
     "start-over": () => {
-      if (!form.resetting) { form.resetting = true; redraw(); return; }
-      run(async () => {
+      if (!form.resetting) { form.resetting = true; redraw(); return null; }
+      return run(async () => {
         await invoke("start_over", { id: editing.id });
         closeDialog();
         notify(t("started_over", { name: editing.name }));
@@ -215,8 +216,8 @@ function askFix(p) {
     ${dialogButtons(t("apply"))}</form>`, {
     submit: () => {
       const choice = $("dialog").querySelector("[name=fix]:checked").value;
-      if (choice === "remove") { askRemove(p); return; }
-      run(async () => {
+      if (choice === "remove") { askRemove(p); return null; }
+      return run(async () => {
         if (choice === "own") await invoke("give_own_data_folder", { id: p.id });
         if (choice === "usual") await invoke("set_profile_folders", { id: p.id, dataDir: p.data_dir, configDir: `${state.home}/.claude` });
         if (choice === "empty") await invoke("set_profile_folders", { id: p.id, dataDir: p.data_dir, configDir: p.config_dir });
@@ -237,9 +238,9 @@ function askRemove(p) {
   const title = t("remove_title", { name: p.name });
   const line = (label, value, id) => html`<div class="line"><span class="grow">${label}</span><span class="muted mono cut number" ${id && html`id="${id}"`}>${value}</span></div>`;
   const path = (folder, id) => html`<div class="line"><span class="grow muted mono cut" title="${folder}">${shown(folder)}</span><span class="number" id="${id}"></span></div>`;
-  const removed = [!p.adopted && line(t("dock_icon"), `Claude ${p.name}`), hasCommand(p) && line(t("terminal_command"), p.command.name)].filter(Boolean);
-  openDialog(title, html`<form><h2>${title}</h2>
-    ${removed.length > 0 && html`<div class="column" style="gap: 6px"><h3>${t("is_removed")}</h3><div class="card">${removed}</div></div>`}
+  const goes = [!p.adopted && line(t("dock_icon"), `Claude ${p.name}`), hasOwnCommand(p) && line(t("terminal_command"), p.command.name)].filter(Boolean);
+  const isOpen = openDialog(title, html`<form><h2>${title}</h2>
+    ${goes.length > 0 && html`<div class="column" style="gap: 6px"><h3>${t("is_removed")}</h3><div class="card">${goes}</div></div>`}
     <div class="column" style="gap: 6px"><h3>${t("is_kept")}</h3><div class="card">${path(p.data_dir, "data-size")}${p.config_dir && path(p.config_dir, "settings-size")}</div></div>
     ${dialogButtons(t("remove"))}</form>`, {
     submit: () => run(async () => {
@@ -253,7 +254,8 @@ function askRemove(p) {
     }),
   });
   invoke("usage", { id: p.id }).then((usage) => {
-    if ($("data-size")) $("data-size").textContent = size(usage.data_bytes);
+    if (!isOpen()) return;
+    $("data-size").textContent = size(usage.data_bytes);
     if ($("settings-size")) $("settings-size").textContent = size(usage.settings_bytes ?? 0);
   }).catch(() => {});
 }
@@ -269,7 +271,7 @@ async function toggleCommand(p) {
 }
 
 export const accountActions = {
-  open: ({ dataset }) => { closeMenu(); openAccount(dataset.id); },
+  open: ({ dataset }) => openAccount(dataset.id),
   menu: ({ dataset }) => {
     menu = menu === dataset.id ? null : dataset.id;
     show();

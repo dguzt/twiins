@@ -16,9 +16,9 @@ pub struct Profile {
     #[serde(default)]
     pub last_opened_at: u64,
     /// Folders Twiins made for this profile, the only ones it may move to the Trash.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(default)]
     pub created_folders: Vec<PathBuf>,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[serde(default)]
     pub no_terminal_command: bool,
 }
 

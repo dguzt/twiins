@@ -3,7 +3,7 @@ import {
   openDialog, paint, plural, sameName, shown, state, t, $,
 } from "./ui.js";
 import { account, hasCommand, lookForMore } from "./accounts.js";
-import { go, run } from "./main.js";
+import { go, run, show } from "./main.js";
 
 const MOST_SESSIONS_SHOWN = 300;
 const STEPS = ["found", "review", "done"];
@@ -16,6 +16,7 @@ let made = [];
 let originalIsKept = false;
 let unreadable = 0;
 let added = 0;
+let searches = 0;
 
 export const isSettingUp = () => step !== null;
 
@@ -46,9 +47,11 @@ function rowsFrom(found) {
 }
 
 export async function startSetup() {
+  const search = searches += 1;
   step = "looking";
-  draw();
+  show();
   const found = await invoke("find_accounts", { appId: CLAUDE });
+  if (search !== searches || !isSettingUp()) return;
   folders = found.folders;
   unreadable = found.unreadable;
   originalIsKept = found.original !== null;
@@ -87,7 +90,9 @@ const nameError = (row) => {
   if (!row.include || row.profile) return "";
   if (!row.name.trim()) return t("name_missing");
   const others = [...state.profiles, ...included().filter((other) => other !== row)];
-  return others.some((other) => sameName(other.name, row.name)) ? t("name_taken", { name: row.name.trim() }) : "";
+  const same = others.find((other) => sameName(other.name, row.name));
+  if (same?.kind === "folder" && row.desktop && !kept(row)) return t("join_folder", { folder: shown(same.folder) });
+  return same ? t("name_taken", { name: row.name.trim() }) : "";
 };
 
 function foundRow(row) {
@@ -112,29 +117,33 @@ function foundStep() {
     <div class="row"><button type="button" class="button" data-do="another" data-key="another">${t("add_another_account")}</button>${unreadable > 0 && html`<span class="muted">${plural("unreadable_sessions", unreadable)}</span>`}</div>`;
 }
 
+const rowNamed = (name) => included().find((row) => sameName(row.name, name));
+
+function signInNote(p) {
+  if (!p.adopted) return t("will_ask_to_sign_in");
+  return rowNamed(p.name)?.signedIn ? "" : t("sign_in_there");
+}
+
 function reviewRow(planned, index) {
   const makes = planned.created_folders.includes(planned.config_dir);
   const { command } = planned;
   return html`<div class="table-row"><div class="row" style="gap: 10px">${accountIcon(planned, "small")}<b class="cut">${planned.name}</b></div>
-    <div class="column"><span>${t(planned.adopted ? "no_changes" : "own_icon")}</span>${!planned.adopted && html`<span class="muted">${t("will_ask_to_sign_in")}</span>`}</div>
-    <div class="column">${command && html`<label class="row gap"><input type="checkbox" data-change="command" data-value="${index}" data-key="command-${index}" ${command.taken ? "disabled" : planned.no_terminal_command ? "" : "checked"}><span class="cut">${t("command_create")} <span class="mono">${command.name}</span></span></label>`}
+    <div class="column"><span>${t(planned.adopted ? "no_changes" : "own_icon")}</span>${signInNote(planned) && html`<span class="muted">${signInNote(planned)}</span>`}</div>
+    <div class="column">${command?.usual && html`<span style="padding-left: 24px">${t("command_opens_with")} <span class="mono">${command.name}</span></span>`}
+      ${command && !command.usual && html`<label class="row gap"><input type="checkbox" data-change="command" data-value="${index}" data-key="command-${index}" ${command.taken ? "disabled" : planned.no_terminal_command ? "" : "checked"}><span class="cut">${t("command_create")} <span class="mono">${command.name}</span></span></label>`}
       ${command?.taken && html`<span class="warn" style="padding-left: 24px">${t("command_name_taken")}</span>`}
       <span class="muted cut" style="padding-left: 24px" title="${planned.config_dir}">${t(makes ? "makes_folder" : "uses_folder")} <span class="mono">${shown(planned.config_dir)}</span></span></div></div>`;
 }
 
 function reviewStep() {
-  const leavesSessions = included().some((row) => !kept(row) && row.sessions.length);
+  const leavesSessions = plan.some((planned) => !planned.adopted);
   return html`<h1>${t("planned_changes")}</h1>
     <div class="card planned"><div class="table-row head"><span>${t("account")}</span><span>${t("claude_desktop")}</span><span>${t("terminal")}</span></div>${plan.map(reviewRow)}</div>
     ${leavesSessions && html`<p class="muted">${t("sessions_not_copied")}</p>`}`;
 }
 
 function doneStep() {
-  const result = (p) => {
-    const row = included().find((candidate) => sameName(candidate.name, p.name));
-    if (!p.adopted) return t(p.pid ? "status_open" : "will_ask_to_sign_in");
-    return row && !row.signedIn ? t("sign_in_there") : t("no_changes");
-  };
+  const result = (p) => (p.pid && !p.adopted ? t("status_open") : signInNote(p) || t("no_changes"));
   return html`<h1>${t("accounts_set_up")}</h1><div class="card">${made.map(account).filter(Boolean).map((p) => html`<div class="line" style="min-height: 66px">${accountIcon(p)}
     <div class="grow"><b>${p.name}</b><br><span class="muted">${result(p)}</span></div>${hasCommand(p) && commandButton(p.command.name, `done-command-${p.id}`)}
     <button type="button" class="button" data-do="open" data-id="${p.id}" data-key="done-open-${p.id}" aria-label="${t(p.pid ? "show" : "open")}: ${p.name}">${t(p.pid ? "show" : "open")}</button></div>`)}</div>`;
@@ -188,7 +197,7 @@ async function review() {
 }
 
 export const setupActions = {
-  "start-setup": () => { go("setup"); run(() => startSetup().catch((error) => { step = null; go("accounts"); throw error; })); },
+  "start-setup": () => { run(() => startSetup().catch((error) => { step = null; go("accounts"); throw error; })); },
   "toggle-sessions": (button) => { const row = rowOf(button); row.open = !row.open; draw(); },
   look: (button) => chooseColour(rowOf(button)),
   another: () => {
@@ -203,7 +212,7 @@ export const setupActions = {
     step = "done";
     await lookForMore();
   }),
-  "finish-setup": () => { step = null; go("accounts"); },
+  "finish-setup": () => { step = null; searches += 1; go("accounts"); },
 };
 
 export const setupChanges = {

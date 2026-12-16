@@ -55,7 +55,7 @@ export function spacePage() {
   const used = (p) => {
     const known = usage.get(p.id);
     if (!known) return t("calculating");
-    return [plural("sessions", known.sessions), `Desktop ${size(known.data_bytes)}`, known.settings_bytes !== null && `${t("terminal")} ${size(known.settings_bytes)}`].filter(Boolean).join(" · ");
+    return [plural("sessions", known.sessions), `${t("claude_desktop")} ${size(known.data_bytes)}`, known.settings_bytes !== null && `${t("terminal")} ${size(known.settings_bytes)}`].filter(Boolean).join(" · ");
   };
   const gone = (item) => html`<div class="line"><div class="grow"><b>${item.name}</b><br><span class="muted number">${
     [size(item.bytes), item.kept_folder ? t("folder_stays", { folder: shown(item.kept_folder) }) : plural("sessions", item.sessions)].join(" · ")}</span></div>

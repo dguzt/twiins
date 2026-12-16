@@ -1,8 +1,7 @@
 //! Sets up several accounts at once: first what would change, then all of it or none.
-use crate::error::UserError;
 use crate::profile::Profile;
 use crate::system::System;
-use crate::{NewProfile, TerminalCommand, Twiins};
+use crate::{ensure_own_folders, NewProfile, TerminalCommand, Twiins};
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -58,10 +57,7 @@ impl<S: System> Twiins<S> {
             } else {
                 self.separate(&profiles, account.profile())?
             };
-            let shared = profiles.iter().find(|other| profile.config_dir.is_some() && other.config_dir == profile.config_dir);
-            if let Some(folder) = shared.and_then(|other| other.config_dir.as_ref()) {
-                return Err(UserError::new("error_folder_in_use").with("folder", folder.display()).into());
-            }
+            ensure_own_folders(&profile, &profiles)?;
             profiles.push(Profile { no_terminal_command: !account.terminal_command, ..profile });
         }
         Ok(profiles.split_off(existing.len()))

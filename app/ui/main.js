@@ -16,11 +16,11 @@ const PAGES = {
 
 let page = "accounts";
 let couldNotLoad = false;
+const busy = new Set();
 
 const pageButton = ([name, { icon: path, alert }]) => html`<button type="button" class="item" data-do="go" data-value="${name}" data-key="go-${name}" ${name === page ? html`aria-current="page"` : ""}>
   ${icon(path)}<span class="grow cut">${t(`page_${name}`)}</span>${alert?.() && html`<span class="tag warn" role="img" aria-label="${t("needs_attention")}">!</span>`}</button>`;
 
-/** Draws the screen from what is already known. */
 export function show() {
   $("setup").hidden = !isSettingUp();
   $("window").hidden = isSettingUp();
@@ -33,7 +33,6 @@ export function show() {
   paint($("page"), PAGES[page].draw());
 }
 
-/** Asks for the current state and draws it. */
 export async function refresh() {
   let data;
   try {
@@ -64,6 +63,15 @@ export async function run(action) {
   if (failure) showError(failure);
 }
 
+/** Ignores a second click on something still at work. */
+async function once(key, action) {
+  if (busy.has(key)) return;
+  busy.add(key);
+  try { await action?.(); } finally { busy.delete(key); }
+}
+
+const keyOf = ({ dataset }) => [dataset.do, dataset.id, dataset.value, dataset.index].join();
+
 export function go(name) {
   closeMenu();
   if (PAGES[name]) page = name;
@@ -89,13 +97,13 @@ document.addEventListener("click", (event) => {
   const inDialog = button && $("dialog").contains(button);
   if (inDialog) {
     if (button.dataset.do === "cancel") closeDialog();
-    else $("dialog").handlers[button.dataset.do]?.(button);
+    else once(keyOf(button), () => $("dialog").handlers[button.dataset.do]?.(button));
     return;
   }
   button?.focus();
   const left = button?.dataset.do !== "menu" && closeMenu();
   if (left) leaveMenu(left);
-  if (button) actions[button.dataset.do]?.(button);
+  if (button) once(keyOf(button), () => actions[button.dataset.do]?.(button));
 });
 
 document.addEventListener("change", (event) => changes[event.target.dataset.change]?.(event.target));
@@ -105,7 +113,7 @@ document.addEventListener("input", (event) => {
 });
 $("dialog").addEventListener("submit", (event) => {
   event.preventDefault();
-  $("dialog").handlers.submit();
+  once("submit", $("dialog").handlers.submit);
 });
 
 function leaveMenu(id) {

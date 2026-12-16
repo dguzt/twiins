@@ -102,11 +102,11 @@ function floating(element) {
   let timer;
   const leaveIn = (ms) => { clearTimeout(timer); timer = setTimeout(() => { element.hidden = true; }, ms); };
   const hold = () => clearTimeout(timer);
-  const release = () => leaveIn(STAYS_AFTER_HOVER_MS);
+  const release = () => { if (!element.matches(":hover, :focus-within")) leaveIn(STAYS_AFTER_HOVER_MS); };
   element.addEventListener("mouseenter", hold);
   element.addEventListener("mouseleave", release);
   element.addEventListener("focusin", hold);
-  element.addEventListener("focusout", release);
+  element.addEventListener("focusout", () => setTimeout(release));
   return (text, button, ms) => {
     element.innerHTML = html`<span>${text}</span>${button && html`<button type="button" data-run>${button.label}</button>`}<button type="button" data-close aria-label="${t("dismiss")}">✕</button>`;
     element.querySelector("[data-close]").onclick = () => { hold(); element.hidden = true; };
@@ -130,7 +130,7 @@ export async function copyDetails(code) {
 
 export function showError(error) {
   const code = error?.code ?? "error_unexpected";
-  const button = { label: t("copy_details"), run: () => copyDetails(code).catch(() => {}) };
+  const button = state.texts && { label: t("copy_details"), run: () => copyDetails(code).catch(() => {}) };
   showMessage(error?.message ?? t("error_unexpected"), button, STAYS_WITH_PROBLEM_MS);
 }
 
@@ -140,7 +140,7 @@ export function clearError() {
 
 let returnFocusTo = null;
 
-/** `handlers` answer the `data-do` buttons inside; `submit` answers its form. */
+/** `handlers` answer the `data-do` buttons inside; `submit` answers its form. Returns whether this same dialog is still open. */
 export function openDialog(title, content, handlers = {}) {
   const dialog = $("dialog");
   if ($("scrim").hidden) returnFocusTo = document.activeElement?.dataset.key;
@@ -151,6 +151,7 @@ export function openDialog(title, content, handlers = {}) {
   $("scrim").hidden = false;
   $("app").inert = true;
   (dialog.querySelector("input[type=text]") ?? dialog).focus();
+  return () => dialogIsOpen() && dialog.handlers === handlers;
 }
 
 export function closeDialog() {

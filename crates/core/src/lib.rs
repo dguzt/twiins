@@ -110,12 +110,13 @@ pub struct LeftBehind {
     pub kept_folder: Option<PathBuf>,
 }
 
-/// The command that opens a profile's settings folder in the terminal.
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct TerminalCommand {
     pub name: String,
     /// Another program already goes by this name, so Twiins leaves it alone.
     pub taken: bool,
+    /// The app's own command, for the profile on its usual settings folder. Twiins neither makes nor removes it.
+    pub usual: bool,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -124,7 +125,6 @@ pub struct Warning {
     pub message: String,
 }
 
-/// Where a profile's disk space goes.
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct Usage {
     pub data_bytes: u64,
@@ -245,15 +245,19 @@ impl<S: System> Twiins<S> {
     fn command_of(&self, profile: &Profile, recipes: &[Recipe]) -> Option<account_folder::Command> {
         let recipe = recipes.iter().find(|recipe| recipe.id == profile.app)?;
         let base = recipe.account_folder.command.as_deref()?;
-        let config_dir = profile.config_dir.as_ref()?;
+        let config_dir = profile.config_dir.as_ref().filter(|dir| self.default_config_dir(recipe).as_ref() != Some(dir))?;
         let env: Vec<(String, PathBuf)> =
             recipe.isolation.env.iter().filter(|(_, value)| value.as_str() == "{config_dir}").map(|(key, _)| (key.clone(), config_dir.clone())).collect();
         Some(account_folder::command(base, &profile.id, &profile.name, &env, &self.system.home()))
     }
 
     fn terminal_command(&self, profile: &Profile, recipes: &[Recipe]) -> Option<TerminalCommand> {
-        let name = self.command_of(profile, recipes)?.name;
-        Some(TerminalCommand { taken: account_folder::is_taken(&self.commands_folder(), &name), name })
+        let Some(account_folder::Command { name, .. }) = self.command_of(profile, recipes) else {
+            let recipe = recipes.iter().find(|recipe| recipe.id == profile.app)?;
+            profile.config_dir.as_ref()?;
+            return Some(TerminalCommand { name: recipe.account_folder.command.clone()?, taken: false, usual: true });
+        };
+        Some(TerminalCommand { taken: account_folder::is_taken(&self.commands_folder(), &name), usual: false, name })
     }
 
     pub fn set_terminal_command(&self, id: &str, on: bool) -> Result<()> {
@@ -368,7 +372,6 @@ impl<S: System> Twiins<S> {
         })
     }
 
-    /// Claims the links again after Twiins stopped trying.
     pub fn recover_links(&self, watch: &mut LinkWatch) -> Result<()> {
         *watch = LinkWatch::default();
         self.system.route_links(true)
@@ -643,6 +646,7 @@ impl<S: System> Twiins<S> {
     /// Moves the profile's folders to the Trash and gives it empty ones. Only for folders Twiins created.
     pub fn start_over(&self, id: &str) -> Result<()> {
         let profile = self.closed_profile(id)?;
+        ensure_own_folders(&profile, &self.load()?.profiles)?;
         let owned = self.owned_folders(&profile);
         let folders = std::iter::once(&profile.data_dir).chain(profile.config_dir.as_ref());
         if owned.is_empty() || !folders.clone().all(|folder| owned.iter().any(|mine| folder.starts_with(mine))) {
@@ -671,6 +675,7 @@ impl<S: System> Twiins<S> {
     pub fn add_profile(&self, new: NewProfile) -> Result<Profile> {
         self.change(|file| {
             let profile = self.separate(&file.profiles, new)?;
+            ensure_own_folders(&profile, &file.profiles)?;
             self.make_folders(&profile)?;
             file.profiles.push(profile.clone());
             Ok(profile)
@@ -889,6 +894,7 @@ impl<S: System> Twiins<S> {
             if file.profiles.iter().any(|existing| existing.id == profile.id) {
                 return Err(UserError::new("error_profile_exists").with("name", &profile.name).into());
             }
+            ensure_own_folders(&profile, &file.profiles)?;
             file.removed.retain(|old| old.id != profile.id);
             file.profiles.push(profile.clone());
             Ok(())
@@ -1077,6 +1083,15 @@ fn size_of(path: &Path) -> u64 {
         Ok(meta) if meta.is_dir() => std::fs::read_dir(path).map(|entries| entries.flatten().map(|entry| size_of(&entry.path())).sum()).unwrap_or(0),
         Ok(meta) => meta.len(),
         Err(_) => 0,
+    }
+}
+
+fn ensure_own_folders(profile: &Profile, others: &[Profile]) -> Result<()> {
+    let folders = |p: &Profile| std::iter::once(p.data_dir.clone()).chain(p.config_dir.clone()).collect::<Vec<_>>();
+    let taken: Vec<PathBuf> = others.iter().filter(|other| other.id != profile.id).flat_map(folders).collect();
+    match folders(profile).iter().find(|folder| taken.contains(folder)) {
+        Some(folder) => Err(UserError::new("error_folder_in_use").with("folder", folder.display()).into()),
+        None => Ok(()),
     }
 }
 
@@ -1763,7 +1778,14 @@ mod tests {
         let acme = std::fs::read_to_string(bin.join("claude-acme")).unwrap();
         assert!(acme.contains("CLAUDE_CONFIG_DIR=\"$HOME/.claude-acme\" exec claude \"$@\""));
         assert_eq!(std::fs::metadata(bin.join("claude-acme")).unwrap().permissions().mode() & 0o777, 0o755);
-        assert!(std::fs::read_to_string(bin.join("claude-work")).unwrap().contains("CLAUDE_CONFIG_DIR=\"$HOME/.claude\" exec"));
+        assert!(!bin.join("claude-work").exists(), "the original account already opens with claude");
+        assert!(!bin.join("claude").exists());
+        assert_eq!(twiins.profiles().unwrap()[0].command, Some(TerminalCommand { name: "claude".into(), taken: false, usual: true }));
+
+        std::fs::write(bin.join("claude-work"), "#!/bin/sh\n# Created by Twiins for the profile \"Work\".\n").unwrap();
+        twiins.sync_terminal_commands().unwrap();
+        assert!(!bin.join("claude-work").exists(), "one left by an older version goes away");
+
         assert_eq!(std::fs::read_to_string(bin.join("claude-mine")).unwrap(), "#!/bin/sh\necho mine\n");
 
         twiins.remove_profile("acme").unwrap();
@@ -2174,6 +2196,45 @@ mod tests {
         std::fs::remove_dir_all(root).unwrap();
     }
 
+    #[test]
+    fn two_accounts_never_end_up_on_the_same_settings_folder() {
+        let root = temp_root("shared-settings");
+        let home = root.join("home");
+        let system = FakeSystem { home: Some(home.clone()), ..Default::default() };
+        let twiins = Twiins::with_root(&system, root.clone());
+        let lumen = twiins.set_up(&[new_account("Lumen")]).unwrap().remove(0);
+        let folder = lumen.config_dir.clone().unwrap();
+        twiins.remove_profile(&lumen.id).unwrap();
+        let again = twiins.set_up(&[setup::NewAccount { settings_folder: Some(folder.clone()), ..new_account("Second") }]).unwrap().remove(0);
+
+        assert_eq!(code_of(twiins.restore_removed(&lumen.id).unwrap_err()), "error_folder_in_use");
+        assert_eq!(twiins.profiles().unwrap().len(), 1);
+        let third = NewProfile { app: "claude", name: "Third", colour: "blue", existing_data_dir: None, existing_config_dir: Some(folder.clone()) };
+        assert_eq!(code_of(twiins.add_profile(third).unwrap_err()), "error_folder_in_use");
+
+        twiins.change(|file| { file.profiles.push(lumen.clone()); Ok(()) }).unwrap();
+        assert_eq!(code_of(twiins.start_over(&lumen.id).unwrap_err()), "error_folder_in_use");
+        assert!(folder.is_dir());
+        assert_eq!(again.config_dir, Some(folder));
+    }
+
+    #[test]
+    fn the_window_receives_every_field_of_a_planned_account() {
+        let root = temp_root("setup-shape");
+        let system = FakeSystem { home: Some(root.join("home")), ..Default::default() };
+        let twiins = Twiins::with_root(&system, root.clone());
+        let planned = twiins.plan_setup(&[setup::NewAccount { original: true, ..new_account("Personal") }]).unwrap();
+
+        let sent = serde_json::to_value(&planned[0]).unwrap();
+
+        assert_eq!(sent["created_folders"], serde_json::json!([]));
+        assert_eq!(sent["no_terminal_command"], serde_json::json!(false));
+    }
+
+    fn code_of(error: anyhow::Error) -> &'static str {
+        error.downcast_ref::<UserError>().unwrap().code
+    }
+
     fn new_account(name: &str) -> setup::NewAccount {
         setup::NewAccount { app: "claude".into(), name: name.into(), colour: "blue".into(), original: false, settings_folder: None, terminal_command: true }
     }
@@ -2250,7 +2311,7 @@ mod tests {
         let twiins = Twiins::with_root(&system, root.clone());
         twiins.add_profile(new_profile("Acme")).unwrap();
         let command = home.join(".local/bin/claude-acme");
-        assert_eq!(twiins.profiles().unwrap()[0].command, Some(TerminalCommand { name: "claude-acme".into(), taken: false }));
+        assert_eq!(twiins.profiles().unwrap()[0].command, Some(TerminalCommand { name: "claude-acme".into(), taken: false, usual: false }));
         twiins.set_terminal_command("acme", false).unwrap();
         assert!(!command.exists());
         twiins.set_terminal_command("acme", true).unwrap();
