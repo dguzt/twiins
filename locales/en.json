@@ -88,6 +88,7 @@
   "error_trash_failed": "Twiins couldn't move the folder to the Trash. Nothing was changed.",
   "error_unexpected": "Something went wrong that Twiins didn't expect. Try again. If it keeps happening, copy the details and report the problem.",
   "error_unknown_app": "Twiins doesn't know the app \"{app}\". Choose an app from the list.",
+  "files_kept": "These files were different in {name} and were not replaced:",
   "finish": "Finish",
   "first_sessions": "First {count}. Search to find more",
   "fix": "Fix",

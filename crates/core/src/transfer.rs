@@ -11,7 +11,7 @@ use crate::system::System;
 use crate::{app_copy, position, Twiins};
 use anyhow::{Context, Result};
 use serde::Serialize;
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
@@ -42,6 +42,8 @@ pub struct ReadySession {
     /// Absent when the profile's settings folder already holds it.
     #[serde(skip)]
     conversation: Option<PathBuf>,
+    #[serde(skip)]
+    id: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -50,6 +52,8 @@ pub struct CopiedSessions {
     pub conversations: usize,
     /// Copied, but reading them back did not give what was expected.
     pub unconfirmed: usize,
+    /// Files the profile already had with other content. They stay as they were.
+    pub kept: Vec<PathBuf>,
     pub backup: PathBuf,
 }
 
@@ -61,6 +65,8 @@ struct Folders {
     conversations: String,
     notes: Option<String>,
     index: Option<String>,
+    history: Option<String>,
+    memory: Option<String>,
 }
 
 impl Folders {
@@ -73,6 +79,8 @@ impl Folders {
             conversations: recipe.account_folder.sessions_folder.clone()?,
             notes: recipe.account_folder.session_notes.clone(),
             index: recipe.account_folder.session_index.clone(),
+            history: recipe.account_folder.file_history.clone(),
+            memory: recipe.account_folder.project_memory.clone(),
         })
     }
 }
@@ -124,15 +132,17 @@ impl<S: System> Twiins<S> {
         let recipe = self.recipe(&profile.app)?;
         let folders = Folders::of(self, &recipe).expect("a plan needs these folders");
         let backup = self.back_up_before_copying(&profile, &folders, ready.iter().any(|session| session.conversation.is_some()))?;
-        let mut copied = CopiedSessions { sessions: 0, conversations: 0, unconfirmed: 0, backup };
+        let mut copied = CopiedSessions { sessions: 0, conversations: 0, unconfirmed: 0, kept: vec![], backup };
+        let mut kept = BTreeSet::new();
         for session in &ready {
-            if copy_session(session, &profile, &folders)? {
+            if copy_session(session, &profile, &folders, &mut kept)? {
                 copied.sessions += 1;
                 copied.conversations += usize::from(session.conversation.is_some());
             } else {
                 copied.unconfirmed += 1;
             }
         }
+        copied.kept = kept.into_iter().collect();
         Ok(copied)
     }
 
@@ -149,7 +159,10 @@ impl<S: System> Twiins<S> {
         std::fs::create_dir_all(&backup).with_context(|| format!("creating {}", backup.display()))?;
         let mut kept = vec![profile.data_dir.join(&folders.records)];
         kept.extend(folders.notes.iter().map(|notes| profile.data_dir.join(notes)));
-        kept.extend(profile.config_dir.iter().filter(|_| with_conversations).map(|settings| settings.join(&folders.conversations)));
+        if let Some(settings) = &profile.config_dir {
+            kept.extend(folders.history.iter().map(|history| settings.join(history)));
+            kept.extend(with_conversations.then(|| settings.join(&folders.conversations)));
+        }
         for folder in kept.iter().filter(|folder| folder.is_dir()) {
             self.system.copy_folder(folder, &backup.join(folder.file_name().expect("a named folder")))?;
         }
@@ -175,7 +188,7 @@ fn plan(profile: &Profile, folders: &Folders, sessions: Vec<Session>, account: &
             plan.without_conversation += 1;
             continue;
         };
-        if profile.data_dir.join(&record).exists() || listed.contains(&conversation) || !seen.insert(conversation) {
+        if profile.data_dir.join(&record).exists() || listed.contains(&conversation) || !seen.insert(conversation.clone()) {
             plan.already_there += 1;
             continue;
         }
@@ -189,8 +202,8 @@ fn plan(profile: &Profile, folders: &Folders, sessions: Vec<Session>, account: &
         if let (Some(own), Some(usual)) = (own, usual.filter(|usual| Some(*usual) != own)) {
             plan.more_in_original += usize::from(has_more(usual, own)?);
         }
-        let conversation = if own.is_some() { None } else { usual.or(session.files.first()).cloned() };
-        plan.ready.push(ReadySession { record, title: session.title, last_used: session.last_used, conversation });
+        let missing = if own.is_some() { None } else { usual.or(session.files.first()).cloned() };
+        plan.ready.push(ReadySession { record, title: session.title, last_used: session.last_used, conversation: missing, id: conversation });
     }
     Ok(plan)
 }
@@ -200,17 +213,25 @@ fn has_more(usual: &Path, own: &Path) -> Result<bool> {
 }
 
 /// The record goes last: while it is missing, the session counts as not copied yet. Returns whether the copies read back as expected.
-fn copy_session(session: &ReadySession, profile: &Profile, folders: &Folders) -> Result<bool> {
-    let mut conversation_is_whole = true;
-    if let (Some(conversation), Some(settings)) = (&session.conversation, &profile.config_dir) {
-        let names: PathBuf = conversation.iter().rev().take(2).collect::<Vec<_>>().into_iter().rev().collect();
-        let target = settings.join(&folders.conversations).join(names);
-        let companion = conversation.with_extension("");
-        if companion.is_dir() {
-            account_folder::copy_missing(&companion, &target.with_extension(""))?;
+fn copy_session(session: &ReadySession, profile: &Profile, folders: &Folders, kept: &mut BTreeSet<PathBuf>) -> Result<bool> {
+    let mut whole = true;
+    if let Some(settings) = &profile.config_dir {
+        let mut from_settings = folders.usual_settings.as_path();
+        if let Some(conversation) = &session.conversation {
+            let project = conversation.parent().context("a conversation outside any project")?;
+            from_settings = project.ancestors().nth(2).context("a project outside any settings folder")?;
+            let own_project = settings.join(project.strip_prefix(from_settings)?);
+            let files = [Some(session.id.as_str()), folders.memory.as_deref()].into_iter().flatten();
+            for folder in files {
+                whole &= copy_checked(&project.join(folder), &own_project.join(folder), kept)?;
+            }
+            let name = conversation.file_name().context("a conversation without a name")?;
+            whole &= copy_checked(conversation, &own_project.join(name), kept)?;
         }
-        account_folder::copy_missing(conversation, &target)?;
-        conversation_is_whole = std::fs::read(conversation)? == std::fs::read(&target)?;
+        if let Some(history) = &folders.history {
+            let history = Path::new(history).join(&session.id);
+            whole &= copy_checked(&from_settings.join(&history), &settings.join(&history), kept)?;
+        }
     }
     let source = folders.usual_data.join(&session.record);
     let mut text = std::fs::read_to_string(&source).with_context(|| format!("reading {}", source.display()))?;
@@ -225,7 +246,29 @@ fn copy_session(session: &ReadySession, profile: &Profile, folders: &Folders) ->
         }
     }
     account_folder::write_missing(&record, text.as_bytes())?;
-    Ok(conversation_is_whole && std::fs::read(&record)? == text.as_bytes())
+    Ok(whole && std::fs::read(&record)? == text.as_bytes())
+}
+
+/// Copies what `to` lacks and reads it back. Files `to` had with other content stay and go into `kept`.
+fn copy_checked(from: &Path, to: &Path, kept: &mut BTreeSet<PathBuf>) -> Result<bool> {
+    if from.is_dir() {
+        let mut whole = true;
+        for entry in std::fs::read_dir(from).with_context(|| format!("reading {}", from.display()))? {
+            let entry = entry?;
+            whole &= copy_checked(&entry.path(), &to.join(entry.file_name()), kept)?;
+        }
+        return Ok(whole);
+    }
+    if !from.exists() {
+        return Ok(true);
+    }
+    let was_there = to.exists();
+    account_folder::copy_missing(from, to)?;
+    let same = to.is_file() && std::fs::read(from)? == std::fs::read(to)?;
+    if was_there && !same {
+        kept.insert(to.to_path_buf());
+    }
+    Ok(was_there || same)
 }
 
 /// Copies the notes a record points to and points it at the copies. The rest of the text stays byte for byte.
@@ -518,6 +561,59 @@ mod tests {
         assert_eq!(mac.read(&format!("{LUMEN}/claude-code-sessions/lumen/org/archived-sessions.idx")), "original");
         assert_eq!(mac.read(&format!("{LUMEN}/claude-code-sessions/lumen/other/archived-sessions.idx")), "mine");
         assert!(!mac.home.join(LUMEN).join("claude-code-sessions/lumen/org/scheduled-tasks.json").exists());
+    }
+
+    #[test]
+    fn file_history_comes_for_every_chosen_session_even_when_its_conversation_was_there() {
+        let mac = Mac::new();
+        for name in ["there", "lacking", "unchosen"] {
+            mac.list("lumen", &format!("local_{name}"), name);
+            mac.write(&format!(".claude/file-history/{name}/a@v1"), name);
+        }
+        mac.write(".claude-lumen/projects/-work/there.jsonl", "{}");
+        mac.write(".claude-lumen/projects/-work/unchosen.jsonl", "{}");
+        mac.write(".claude/projects/-work/lacking.jsonl", "{}");
+        mac.write(".claude/file-history/there/b@v1", "original");
+        let mine = mac.write(".claude-lumen/file-history/there/b@v1", "mine");
+        let original = mac.everything_under(".claude");
+
+        let chosen = ["there", "lacking"].map(|name| PathBuf::from(format!("claude-code-sessions/lumen/org/local_{name}.json")));
+        let copied = mac.twiins().copy_sessions("lumen", &chosen).unwrap();
+
+        assert_eq!((copied.sessions, copied.unconfirmed), (2, 0));
+        assert_eq!(mac.read(".claude-lumen/file-history/there/a@v1"), "there");
+        assert_eq!(mac.read(".claude-lumen/file-history/lacking/a@v1"), "lacking");
+        assert!(!mac.home.join(".claude-lumen/file-history/unchosen").exists());
+        assert_eq!(mac.read(".claude-lumen/file-history/there/b@v1"), "mine");
+        assert_eq!(copied.kept, [mine]);
+        assert_eq!(std::fs::read_to_string(copied.backup.join("file-history/there/b@v1")).unwrap(), "mine");
+        assert_eq!(mac.everything_under(".claude"), original);
+    }
+
+    #[test]
+    fn project_memory_comes_only_with_a_conversation_and_keeps_what_the_profile_wrote() {
+        let mac = Mac::new();
+        for (project, conversation) in [("-work", "lacking"), ("-home", "there")] {
+            mac.list("lumen", &format!("local_{conversation}"), conversation);
+            mac.write(&format!(".claude/projects/{project}/{conversation}.jsonl"), "{}");
+            mac.write(&format!(".claude/projects/{project}/memory/new.md"), "new");
+        }
+        mac.write(".claude-lumen/projects/-home/there.jsonl", "{}");
+        mac.write(".claude/projects/-work/memory/MEMORY.md", "original");
+        mac.write(".claude/projects/-work/memory/same.md", "same");
+        let mine = mac.write(".claude-lumen/projects/-work/memory/MEMORY.md", "mine");
+        mac.write(".claude-lumen/projects/-work/memory/same.md", "same");
+        let original = mac.everything_under(".claude");
+
+        let copied = mac.copy_all().unwrap();
+
+        assert_eq!((copied.sessions, copied.conversations, copied.unconfirmed), (2, 1, 0));
+        assert_eq!(mac.read(".claude-lumen/projects/-work/memory/new.md"), "new");
+        assert_eq!(mac.read(".claude-lumen/projects/-work/memory/MEMORY.md"), "mine");
+        assert_eq!(copied.kept, [mine]);
+        assert!(!mac.home.join(".claude-lumen/projects/-home/memory").exists());
+        assert_eq!(std::fs::read_to_string(copied.backup.join("projects/-work/memory/MEMORY.md")).unwrap(), "mine");
+        assert_eq!(mac.everything_under(".claude"), original);
     }
 
     #[test]

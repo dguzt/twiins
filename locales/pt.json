@@ -88,6 +88,7 @@
   "error_trash_failed": "O Twiins não conseguiu mover a pasta para o Lixo. Nada foi alterado.",
   "error_unexpected": "Algo deu errado e o Twiins não esperava por isso. Tente de novo. Se continuar acontecendo, copie os detalhes e relate o problema.",
   "error_unknown_app": "O Twiins não conhece o app \"{app}\". Escolha um app da lista.",
+  "files_kept": "Estes arquivos eram diferentes em {name} e não foram substituídos:",
   "finish": "Concluir",
   "first_sessions": "Primeiras {count}. Busque para ver mais",
   "fix": "Resolver",

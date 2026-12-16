@@ -30,6 +30,8 @@ function showResult(p, plan, copied) {
       countLine(t("omitted_not_chosen"), plan.ready.length - copied.sessions - copied.unconfirmed),
       ...leftOut(plan),
     ])}
+    ${copied.kept.length > 0 && html`<div class="column gap"><p class="muted">${t("files_kept", { name: p.name })}</p>
+      <div class="card"><ul class="sessions" tabindex="0" data-scroll="kept" aria-label="${t("files_kept", { name: p.name })}">${copied.kept.map((file) => html`<li><span class="mono cut" title="${file}">${shown(file)}</span></li>`)}</ul></div></div>`}
     <div class="column"><span class="muted">${t("backup_folder")}</span><span class="mono cut" title="${copied.backup}">${shown(copied.backup)}</span></div>
     <div class="end"><button type="button" class="button" data-do="cancel">${t("close")}</button><button type="submit" class="button primary">${t("open_account", { name: p.name })}</button></div></form>`, {
     submit: () => { closeDialog(); return openAccount(p.id); },

@@ -20,6 +20,8 @@ session_records = "claude-code-sessions"
 session_record_key = "cliSessionId"
 session_notes = "side-session-notes"
 session_index = "archived-sessions.idx"
+file_history = "file-history"
+project_memory = "memory"
 instructions = """
 # Twiins profile: {profile}
 

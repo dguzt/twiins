@@ -88,6 +88,7 @@
   "error_trash_failed": "Twiins no pudo mover la carpeta a la Papelera. No se cambió nada.",
   "error_unexpected": "Algo salió mal y Twiins no lo esperaba. Inténtalo otra vez. Si sigue pasando, copia los detalles e informa del problema.",
   "error_unknown_app": "Twiins no conoce la app «{app}». Elige una app de la lista.",
+  "files_kept": "Estos archivos eran distintos en {name} y no se reemplazaron:",
   "finish": "Terminar",
   "first_sessions": "Primeras {count}. Busca para ver más",
   "fix": "Solucionar",

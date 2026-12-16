@@ -67,6 +67,12 @@ pub struct AccountFolder {
     /// File beside the records that says which ones are archived.
     #[serde(default)]
     pub session_index: Option<String>,
+    /// Folder in the settings folder with one folder per session, named after it.
+    #[serde(default)]
+    pub file_history: Option<String>,
+    /// Folder beside a project's conversations with what the app remembers of it.
+    #[serde(default)]
+    pub project_memory: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize, Serialize)]
