@@ -1,4 +1,4 @@
-//! The menu bar item: one row per profile plus a few app-wide actions.
+//! The menu bar item: one row per account plus a few app-wide actions.
 use crate::actions::{self, twiins};
 use crate::{commands, update, window};
 use std::sync::Mutex;
@@ -7,7 +7,7 @@ use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::TrayIconBuilder;
 use tauri::{App, AppHandle, Manager, Wry};
 use twiins_core::i18n::Texts;
-use twiins_core::{colour_dot, ProfileStatus};
+use twiins_core::{colour_dot, AccountStatus};
 
 const TRAY_ID: &str = "twiins";
 const OPEN_PREFIX: &str = "open:";
@@ -18,7 +18,7 @@ const FULL_REFRESH_EVERY_CHECKS: u32 = 5;
 pub struct LastMenu(Mutex<String>);
 
 struct MenuContent {
-    profiles: Vec<ProfileStatus>,
+    accounts: Vec<AccountStatus>,
     links_on: bool,
     texts: Texts,
     front_pid: Option<i32>,
@@ -28,7 +28,7 @@ struct MenuContent {
 impl MenuContent {
     fn current(app: &AppHandle) -> Self {
         MenuContent {
-            profiles: twiins().profiles().unwrap_or_default(),
+            accounts: twiins().accounts().unwrap_or_default(),
             links_on: twiins().links_come_to_twiins().unwrap_or(false),
             texts: twiins().texts().unwrap_or_default(),
             front_pid: twiins().front_window_pid(),
@@ -40,37 +40,37 @@ impl MenuContent {
         self.texts.get(key).map(String::as_str).unwrap_or(key)
     }
 
-    fn front_profile_label(&self) -> Option<String> {
-        let front = self.profiles.iter().find(|p| p.pid.is_some() && p.pid == self.front_pid)?;
-        Some(format!("{} {}", colour_dot(&front.profile.colour), front.profile.name))
+    fn front_account_label(&self) -> Option<String> {
+        let front = self.accounts.iter().find(|p| p.pid.is_some() && p.pid == self.front_pid)?;
+        Some(format!("{} {}", colour_dot(&front.account.colour), front.account.name))
     }
 
     fn fingerprint(&self) -> String {
         let rows: Vec<String> = self
-            .profiles
+            .accounts
             .iter()
-            .map(|p| format!("{}|{}|{}|{}|{}", p.profile.id, p.profile.name, p.profile.colour, p.pid.is_some(), p.needs_reopen))
+            .map(|p| format!("{}|{}|{}|{}|{}", p.account.id, p.account.name, p.account.colour, p.pid.is_some(), p.needs_reopen))
             .collect();
-        format!("{}#{}#{}#{:?}#{:?}", rows.join(","), self.links_on, self.text("tray_quit"), self.front_profile_label(), self.update)
+        format!("{}#{}#{}#{:?}#{:?}", rows.join(","), self.links_on, self.text("tray_quit"), self.front_account_label(), self.update)
     }
 
     fn build(&self, app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         let menu = Menu::new(app)?;
-        if self.profiles.is_empty() {
-            menu.append(&MenuItem::with_id(app, "none", self.text("tray_no_profiles"), false, None::<&str>)?)?;
+        if self.accounts.is_empty() {
+            menu.append(&MenuItem::with_id(app, "none", self.text("tray_no_accounts"), false, None::<&str>)?)?;
         }
-        for status in &self.profiles {
+        for status in &self.accounts {
             let state = match (status.needs_reopen, status.pid) {
                 (true, _) => format!("   — {}", self.text("tray_reopen_suffix")),
                 (false, Some(_)) => format!("   — {}", self.text("tray_open_suffix")),
                 (false, None) => String::new(),
             };
-            let label = format!("{} {} ({}){}", colour_dot(&status.profile.colour), status.profile.name, status.app_name, state);
-            let id = format!("{OPEN_PREFIX}{}", status.profile.id);
+            let label = format!("{} {} ({}){}", colour_dot(&status.account.colour), status.account.name, status.app_name, state);
+            let id = format!("{OPEN_PREFIX}{}", status.account.id);
             menu.append(&MenuItem::with_id(app, id, label, true, None::<&str>)?)?;
         }
         menu.append(&PredefinedMenuItem::separator(app)?)?;
-        menu.append(&MenuItem::with_id(app, "manage", self.text("tray_profiles"), true, None::<&str>)?)?;
+        menu.append(&MenuItem::with_id(app, "manage", self.text("tray_accounts"), true, None::<&str>)?)?;
         menu.append(&CheckMenuItem::with_id(app, "links", self.text("routing_title"), true, self.links_on, None::<&str>)?)?;
         menu.append(&PredefinedMenuItem::separator(app)?)?;
         if let Some(version) = &self.update {
@@ -97,7 +97,7 @@ fn show(app: &AppHandle, content: &MenuContent) {
         return;
     }
     if let (Some(tray), Ok(menu)) = (app.tray_by_id(TRAY_ID), content.build(app)) {
-        let _ = tray.set_title(content.front_profile_label());
+        let _ = tray.set_title(content.front_account_label());
         if tray.set_menu(Some(menu)).is_ok() {
             *last = fingerprint;
         }
@@ -107,7 +107,7 @@ fn show(app: &AppHandle, content: &MenuContent) {
 fn handle_click(app: &AppHandle, id: &str) {
     match id {
         "quit" => app.exit(0),
-        "manage" => window::show_profiles(app),
+        "manage" => window::show(app),
         "update" => update::install(app),
         _ => {
             let (app, id) = (app.clone(), id.to_string());
@@ -123,7 +123,7 @@ fn handle_click(app: &AppHandle, id: &str) {
 
 fn change_from_menu(app: &AppHandle, id: &str) -> anyhow::Result<()> {
     match id.strip_prefix(OPEN_PREFIX) {
-        Some(profile_id) => actions::open_profile(profile_id),
+        Some(account_id) => actions::open_account(account_id),
         None => actions::set_link_handling(app, !twiins().links_come_to_twiins()?),
     }
 }

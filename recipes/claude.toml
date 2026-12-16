@@ -23,7 +23,7 @@ session_index = "archived-sessions.idx"
 file_history = "file-history"
 project_memory = "memory"
 instructions = """
-# Twiins profile: {profile}
+# Twiins account: {account}
 
 This Claude account runs from its own folder: `{folder}`.
 Its sessions, history, skills, plugins and settings live there, not in `{usual}`.

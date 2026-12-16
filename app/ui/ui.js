@@ -8,7 +8,7 @@ export const COLOURS = {
 };
 
 /** What the last `overview` said. Screens read it and never change it. */
-export const state = { texts: {}, language: "en", profiles: [], apps: [], home: null };
+export const state = { texts: {}, language: "en", accounts: [], home: null };
 
 export function t(key, values = {}) {
   return Object.entries(values).reduce((text, [name, value]) => text.replaceAll(`{${name}}`, value), state.texts[key] ?? key);
@@ -87,7 +87,7 @@ export function day(seconds) {
   return date.toLocaleDateString(state.language, { day: "numeric", month: "short", year });
 }
 
-export function nextColour(used = state.profiles.map((profile) => profile.colour)) {
+export function nextColour(used = state.accounts.map((account) => account.colour)) {
   return Object.keys(COLOURS).find((colour) => !used.includes(colour)) ?? Object.keys(COLOURS)[used.length % Object.keys(COLOURS).length];
 }
 

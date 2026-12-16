@@ -1,7 +1,7 @@
 import AppKit
 
 struct Candidate: Decodable {
-    let profile_id: String
+    let account_id: String
     let name: String
     let label: String
     let pid: Int32
@@ -15,7 +15,7 @@ struct ChooserTexts: Decodable {
 
 struct Route: Decodable {
     let candidates: [Candidate]
-    let fallback_profile_id: String?
+    let fallback_account_id: String?
     let texts: ChooserTexts
 }
 
@@ -120,11 +120,11 @@ func choose(among candidates: [Candidate], texts: ChooserTexts) -> Candidate? {
     return candidates.indices.contains(picked) ? candidates[picked] : nil
 }
 
-func openFallbackAndWait(profileId: String, scheme: String) -> Candidate? {
-    guard runTwiins(["open", profileId]) != nil else { return nil }
+func openFallbackAndWait(accountId: String, scheme: String) -> Candidate? {
+    guard runTwiins(["open", accountId]) != nil else { return nil }
     for _ in 0..<30 {
         Thread.sleep(forTimeInterval: 1)
-        if let started = route(for: scheme)?.candidates.first(where: { $0.profile_id == profileId }) {
+        if let started = route(for: scheme)?.candidates.first(where: { $0.account_id == accountId }) {
             // The app needs a moment after its process appears before it accepts links.
             Thread.sleep(forTimeInterval: 4)
             return started
@@ -161,8 +161,8 @@ final class HelperDelegate: NSObject, NSApplicationDelegate {
         }
         switch route.candidates.count {
         case 0:
-            if let fallback = route.fallback_profile_id,
-               let started = openFallbackAndWait(profileId: fallback, scheme: scheme) {
+            if let fallback = route.fallback_account_id,
+               let started = openFallbackAndWait(accountId: fallback, scheme: scheme) {
                 deliver(link, to: started.pid)
             } else {
                 handOverToOwner(url, scheme: scheme)

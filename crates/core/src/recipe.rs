@@ -33,7 +33,7 @@ pub struct Isolation {
     pub default_data_dir: Option<String>,
     #[serde(default)]
     pub default_config_dir: Option<String>,
-    /// Profiles off the app's usual folder open from a copy with their own name and icon.
+    /// Accounts off the app's usual folder open from a copy with their own name and icon.
     #[serde(default)]
     pub own_icon_copy: bool,
     /// Keychain service whose saved items a copy must be allowed to read.
@@ -43,14 +43,14 @@ pub struct Isolation {
     pub reason: Option<String>,
 }
 
-/// What a profile's own settings folder gets: a terminal command that opens the app's tool on it, and a note for the app.
+/// What an account's own settings folder gets: a terminal command that opens the app's tool on it, and a note for the app.
 #[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
 pub struct AccountFolder {
     #[serde(default)]
     pub command: Option<String>,
     #[serde(default)]
     pub instructions_file: Option<String>,
-    /// Placeholders: {profile}, {folder}, {usual}.
+    /// Placeholders: {account}, {folder}, {usual}.
     #[serde(default)]
     pub instructions: Option<String>,
     /// Where the settings folder keeps one `.jsonl` file per session, one folder down.

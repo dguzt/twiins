@@ -1,5 +1,5 @@
-//! Finds the accounts, sessions and settings folders already on this Mac. It only reads.
-use crate::profile::Profile;
+//! Finds the sign-ins, sessions and settings folders already on this Mac. It only reads.
+use crate::account::Account;
 use crate::system::System;
 use crate::{app_state, Twiins};
 use anyhow::{Context, Result};
@@ -17,30 +17,30 @@ const RECORD_PREFIX: &str = "local_";
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct Discovery {
-    pub accounts: Vec<Account>,
+    pub sign_ins: Vec<SignIn>,
     /// The app's usual settings folder first, then the ones beside it.
     pub settings_folders: Vec<SettingsFolder>,
     /// Records of sessions Twiins could not understand.
     pub unreadable: Vec<PathBuf>,
-    /// The profile that works in the app's usual data folder.
+    /// The account that works in the app's usual data folder.
     pub original: Option<String>,
 }
 
-/// An account that is, or once was, signed in to the app's usual window.
+/// A Claude account that is, or once was, signed in to the app's usual window. Not to be confused with an `Account`, an entry in Twiins' list.
 #[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct Account {
+pub struct SignIn {
     pub id: String,
     pub signed_in: bool,
     pub sessions: Vec<Session>,
     /// Seconds since 1970.
     pub last_used: Option<u64>,
-    /// The profile already signed in to this account.
-    pub profile: Option<String>,
+    /// The entry in Twiins' list that already uses this sign-in.
+    pub account: Option<String>,
     /// The folder beside the usual one that holds most of its conversations, when any does.
     pub settings_folder: Option<PathBuf>,
 }
 
-/// One entry in the list of sessions the app shows for an account.
+/// One entry in the list of sessions the app shows for a sign-in.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Session {
     pub record: PathBuf,
@@ -57,8 +57,8 @@ pub struct SettingsFolder {
     pub path: PathBuf,
     /// `Studio` for `~/.claude-studio`. Absent for the usual folder.
     pub suggested_name: Option<String>,
-    /// The profile that runs on this folder.
-    pub profile: Option<String>,
+    /// The account that runs on this folder.
+    pub account: Option<String>,
     pub conversations: Vec<Conversation>,
     pub last_used: Option<u64>,
 }
@@ -69,7 +69,7 @@ pub struct Conversation {
     /// More than one when the same conversation was opened from several projects.
     pub files: Vec<PathBuf>,
     pub last_used: Option<u64>,
-    /// Whether an account's list shows it.
+    /// Whether a sign-in's list shows it.
     pub listed: bool,
 }
 
@@ -78,25 +78,25 @@ impl<S: System> Twiins<S> {
         let recipe = self.recipe(app)?;
         let notes = &recipe.account_folder;
         let known = self.load()?;
-        let profiles: Vec<&Profile> = known.profiles.iter().filter(|profile| profile.app == app).collect();
-        let removed = known.removed.iter().filter(|profile| profile.app == app);
+        let accounts: Vec<&Account> = known.accounts.iter().filter(|account| account.app == app).collect();
+        let removed = known.removed.iter().filter(|account| account.app == app);
         let mut found = Discovery::default();
         if let (Some(usual), Some(conversations)) = (self.default_config_dir(&recipe), &notes.sessions_folder) {
-            found.settings_folders = settings_folders(&usual, conversations, &profiles)?;
+            found.settings_folders = settings_folders(&usual, conversations, &accounts)?;
         }
         if let (Some(usual), Some(records)) = (self.default_data_dir(&recipe), &notes.session_records) {
-            found.original = profiles.iter().find(|profile| profile.data_dir == usual).map(|profile| profile.id.clone());
-            found.accounts = accounts(&usual, records, &found.settings_folders, &mut found.unreadable)?;
-            let mut listed = conversations_of(&found.accounts);
-            for account in &mut found.accounts {
-                let signed_in = profiles.iter().find(|p| app_state::read(&p.data_dir).account.as_ref() == Some(&account.id));
-                let home = home_of(&account.sessions, &found.settings_folders);
-                let waiting_to_sign_in = || profiles.iter().find(|p| home.is_some_and(|f| f.profile.as_ref() == Some(&p.id)) && app_state::read(&p.data_dir).account.is_none());
-                account.profile = signed_in.or_else(waiting_to_sign_in).map(|p| p.id.clone());
-                account.settings_folder = home.filter(|folder| folder.profile.is_none()).map(|folder| folder.path.clone());
+            found.original = accounts.iter().find(|account| account.data_dir == usual).map(|account| account.id.clone());
+            found.sign_ins = sign_ins(&usual, records, &found.settings_folders, &mut found.unreadable)?;
+            let mut listed = conversations_of(&found.sign_ins);
+            for sign_in in &mut found.sign_ins {
+                let signed_in = accounts.iter().find(|p| app_state::read(&p.data_dir).sign_in.as_ref() == Some(&sign_in.id));
+                let home = home_of(&sign_in.sessions, &found.settings_folders);
+                let waiting_to_sign_in = || accounts.iter().find(|p| home.is_some_and(|f| f.account.as_ref() == Some(&p.id)) && app_state::read(&p.data_dir).sign_in.is_none());
+                sign_in.account = signed_in.or_else(waiting_to_sign_in).map(|p| p.id.clone());
+                sign_in.settings_folder = home.filter(|folder| folder.account.is_none()).map(|folder| folder.path.clone());
             }
-            for profile in profiles.iter().copied().chain(removed).filter(|profile| profile.data_dir != usual) {
-                listed.extend(conversations_of(&accounts(&profile.data_dir, records, &[], &mut found.unreadable)?));
+            for account in accounts.iter().copied().chain(removed).filter(|account| account.data_dir != usual) {
+                listed.extend(conversations_of(&sign_ins(&account.data_dir, records, &[], &mut found.unreadable)?));
             }
             for conversation in found.settings_folders.iter_mut().flat_map(|folder| &mut folder.conversations) {
                 conversation.listed = listed.contains(&conversation.id);
@@ -106,8 +106,8 @@ impl<S: System> Twiins<S> {
     }
 }
 
-fn conversations_of(accounts: &[Account]) -> HashSet<String> {
-    accounts.iter().flat_map(|account| &account.sessions).filter_map(|session| session.conversation.clone()).collect()
+fn conversations_of(sign_ins: &[SignIn]) -> HashSet<String> {
+    sign_ins.iter().flat_map(|sign_in| &sign_in.sessions).filter_map(|session| session.conversation.clone()).collect()
 }
 
 /// The fields Twiins reads from the app's record of a session.
@@ -120,19 +120,19 @@ struct Record {
     cli_session_id: Option<String>,
 }
 
-fn accounts(data_dir: &Path, records: &str, folders: &[SettingsFolder], unreadable: &mut Vec<PathBuf>) -> Result<Vec<Account>> {
-    let current = app_state::read(data_dir).account;
+fn sign_ins(data_dir: &Path, records: &str, folders: &[SettingsFolder], unreadable: &mut Vec<PathBuf>) -> Result<Vec<SignIn>> {
+    let current = app_state::read(data_dir).sign_in;
     let mut ids: Vec<String> = folders_in(&data_dir.join(records))?.iter().filter_map(|folder| name_of(folder)).collect();
     ids.extend(current.clone().filter(|id| !ids.contains(id)));
-    let mut accounts = ids
+    let mut sign_ins = ids
         .into_iter()
         .map(|id| {
             let sessions = sessions(&data_dir.join(records).join(&id), folders, unreadable)?;
-            Ok(Account { signed_in: current.as_ref() == Some(&id), last_used: sessions.first().and_then(|s| s.last_used), id, profile: None, settings_folder: None, sessions })
+            Ok(SignIn { signed_in: current.as_ref() == Some(&id), last_used: sessions.first().and_then(|s| s.last_used), id, account: None, settings_folder: None, sessions })
         })
         .collect::<Result<Vec<_>>>()?;
-    accounts.sort_by_key(|account| (!account.signed_in, Reverse(account.last_used)));
-    Ok(accounts)
+    sign_ins.sort_by_key(|sign_in| (!sign_in.signed_in, Reverse(sign_in.last_used)));
+    Ok(sign_ins)
 }
 
 /// The folder beside the usual one that holds most of these conversations.
@@ -142,9 +142,9 @@ fn home_of<'a>(sessions: &[Session], folders: &'a [SettingsFolder]) -> Option<&'
     beside.map(|folder| (held(folder), folder)).filter(|(held, _)| *held > 0).max_by_key(|(held, _)| *held).map(|(_, folder)| folder)
 }
 
-fn sessions(account: &Path, folders: &[SettingsFolder], unreadable: &mut Vec<PathBuf>) -> Result<Vec<Session>> {
+fn sessions(sign_in: &Path, folders: &[SettingsFolder], unreadable: &mut Vec<PathBuf>) -> Result<Vec<Session>> {
     let mut sessions = vec![];
-    for group in folders_in(account)? {
+    for group in folders_in(sign_in)? {
         for path in entries(&group)?.into_iter().filter(|path| has_extension(path, "json") && name_of(path).is_some_and(|name| name.starts_with(RECORD_PREFIX))) {
             let Some(record) = std::fs::read(&path).ok().and_then(|text| serde_json::from_slice::<Record>(&text).ok()) else {
                 unreadable.push(path);
@@ -165,7 +165,7 @@ fn sessions(account: &Path, folders: &[SettingsFolder], unreadable: &mut Vec<Pat
     Ok(sessions)
 }
 
-fn settings_folders(usual: &Path, conversations: &str, profiles: &[&Profile]) -> Result<Vec<SettingsFolder>> {
+fn settings_folders(usual: &Path, conversations: &str, accounts: &[&Account]) -> Result<Vec<SettingsFolder>> {
     let (Some(home), Some(prefix)) = (usual.parent(), name_of(usual).map(|name| format!("{name}-"))) else { return Ok(vec![]) };
     let beside = folders_in(home)?.into_iter().filter_map(|path| {
         let name = name_of(&path)?.strip_prefix(&prefix).and_then(readable_name)?;
@@ -177,8 +177,8 @@ fn settings_folders(usual: &Path, conversations: &str, profiles: &[&Profile]) ->
         .filter(|(path, _)| path.join(conversations).is_dir() && path.canonicalize().is_ok_and(|place| seen.insert(place)))
         .map(|(path, suggested_name)| {
             let conversations = conversations_in(&path.join(conversations))?;
-            let profile = profiles.iter().find(|profile| profile.config_dir.as_ref() == Some(&path)).map(|profile| profile.id.clone());
-            Ok(SettingsFolder { path, suggested_name, profile, last_used: conversations.iter().filter_map(|found| found.last_used).max(), conversations })
+            let account = accounts.iter().find(|account| account.config_dir.as_ref() == Some(&path)).map(|account| account.id.clone());
+            Ok(SettingsFolder { path, suggested_name, account, last_used: conversations.iter().filter_map(|found| found.last_used).max(), conversations })
         })
         .collect()
 }
@@ -264,12 +264,12 @@ mod tests {
             path
         }
 
-        fn sign_in(&self, account: &str) {
-            self.write("Library/Application Support/Claude/config.json", &format!(r#"{{"lastKnownAccountUuid":"{account}"}}"#));
+        fn sign_in(&self, sign_in: &str) {
+            self.write("Library/Application Support/Claude/config.json", &format!(r#"{{"lastKnownAccountUuid":"{sign_in}"}}"#));
         }
 
-        fn record(&self, account: &str, name: &str, text: &str) -> PathBuf {
-            self.write(&format!("Library/Application Support/Claude/claude-code-sessions/{account}/org/{name}.json"), text)
+        fn record(&self, sign_in: &str, name: &str, text: &str) -> PathBuf {
+            self.write(&format!("Library/Application Support/Claude/claude-code-sessions/{sign_in}/org/{name}.json"), text)
         }
     }
 
@@ -328,27 +328,27 @@ mod tests {
     }
 
     #[test]
-    fn finds_the_signed_in_account_and_the_ones_used_before() {
+    fn finds_the_current_sign_in_and_the_ones_used_before() {
         let mac = Mac::new();
         mac.sign_in("acct-now");
         mac.record("acct-now", "local_a", r#"{"title":"Menu","lastActivityAt":1700000000000}"#);
         mac.record("acct-now", "local_b", r#"{"title":"Budget","lastActivityAt":1700000500000}"#);
         mac.record("acct-before", "local_c", r#"{"title":"Catalogue","lastActivityAt":1600000000000}"#);
 
-        let accounts = mac.discover().accounts;
+        let sign_ins = mac.discover().sign_ins;
 
-        let summary: Vec<_> = accounts.iter().map(|a| (a.id.as_str(), a.signed_in, a.last_used)).collect();
+        let summary: Vec<_> = sign_ins.iter().map(|a| (a.id.as_str(), a.signed_in, a.last_used)).collect();
         assert_eq!(summary, [("acct-now", true, Some(1700000500)), ("acct-before", false, Some(1600000000))]);
-        let titles: Vec<_> = accounts[0].sessions.iter().map(|s| s.title.as_str()).collect();
+        let titles: Vec<_> = sign_ins[0].sessions.iter().map(|s| s.title.as_str()).collect();
         assert_eq!(titles, ["Budget", "Menu"], "latest first");
     }
 
     #[test]
-    fn a_signed_in_account_without_sessions_still_counts() {
+    fn a_sign_in_without_sessions_still_counts() {
         let mac = Mac::new();
         mac.sign_in("acct-new");
-        let accounts = mac.discover().accounts;
-        assert_eq!(accounts, [Account { id: "acct-new".into(), signed_in: true, profile: None, settings_folder: None, sessions: vec![], last_used: None }]);
+        let sign_ins = mac.discover().sign_ins;
+        assert_eq!(sign_ins, [SignIn { id: "acct-new".into(), signed_in: true, account: None, settings_folder: None, sessions: vec![], last_used: None }]);
     }
 
     #[test]
@@ -365,9 +365,9 @@ mod tests {
         let usual = mac.write(".claude/projects/-work/one.jsonl", "{}");
         let elsewhere = mac.write(".claude-studio/projects/-work/one.jsonl", "{}");
 
-        let accounts = mac.discover().accounts;
+        let sign_ins = mac.discover().sign_ins;
 
-        let files: Vec<_> = accounts[0].sessions.iter().map(|s| (s.title.as_str(), s.files.clone())).collect();
+        let files: Vec<_> = sign_ins[0].sessions.iter().map(|s| (s.title.as_str(), s.files.clone())).collect();
         assert_eq!(files, [("Kept", vec![usual, elsewhere]), ("Without a file", vec![]), ("Never started", vec![])]);
     }
 
@@ -420,7 +420,7 @@ mod tests {
         mac.record("acct", "local_b", r#"{"title":"Menu"}"#);
         let found = mac.discover();
         assert_eq!(found.unreadable, [damaged]);
-        assert_eq!(found.accounts[0].sessions.len(), 1);
+        assert_eq!(found.sign_ins[0].sessions.len(), 1);
     }
 
     #[test]
@@ -428,10 +428,10 @@ mod tests {
         use std::os::unix::fs::PermissionsExt;
         let mac = Mac::new();
         mac.record("acct", "local_a", r#"{"title":"Menu"}"#);
-        let account = mac.0.join("Library/Application Support/Claude/claude-code-sessions/acct");
-        std::fs::set_permissions(&account, std::fs::Permissions::from_mode(0o000)).unwrap();
+        let sign_in = mac.0.join("Library/Application Support/Claude/claude-code-sessions/acct");
+        std::fs::set_permissions(&sign_in, std::fs::Permissions::from_mode(0o000)).unwrap();
         let outcome = mac.twiins().discover("claude");
-        std::fs::set_permissions(&account, std::fs::Permissions::from_mode(0o755)).unwrap();
+        std::fs::set_permissions(&sign_in, std::fs::Permissions::from_mode(0o755)).unwrap();
         assert!(outcome.is_err());
     }
 
@@ -442,38 +442,38 @@ mod tests {
         let file = mac.write(".claude/projects/-work/one.jsonl", "{}");
         let then = UNIX_EPOCH + std::time::Duration::from_secs(1500000000);
         std::fs::File::options().write(true).open(file).unwrap().set_modified(then).unwrap();
-        assert_eq!(mac.discover().accounts[0].last_used, Some(1500000000));
+        assert_eq!(mac.discover().sign_ins[0].last_used, Some(1500000000));
     }
 
     #[test]
-    fn a_removed_profile_leaves_its_settings_folder_free() {
+    fn a_removed_account_leaves_its_settings_folder_free() {
         let mac = Mac::new();
         let twiins = mac.twiins();
         for name in ["Studio", "Garden"] {
-            let new = crate::NewProfile { app: "claude", name, colour: "blue", existing_data_dir: None, existing_config_dir: None };
-            let made = twiins.add_profile(new).unwrap();
+            let new = crate::NewAccount { app: "claude", name, colour: "blue", existing_data_dir: None, existing_config_dir: None };
+            let made = twiins.add_account(new).unwrap();
             std::fs::create_dir_all(made.config_dir.unwrap().join("projects")).unwrap();
         }
-        twiins.remove_profile("garden").unwrap();
+        twiins.remove_account("garden").unwrap();
         mac.write(".claude-workshop/projects/-work/a.jsonl", "{}");
 
         let found = mac.discover().settings_folders;
 
-        let owners: Vec<_> = found.iter().map(|f| (f.suggested_name.as_deref().unwrap(), f.profile.as_deref())).collect();
+        let owners: Vec<_> = found.iter().map(|f| (f.suggested_name.as_deref().unwrap(), f.account.as_deref())).collect();
         assert_eq!(owners, [("Garden", None), ("Studio", Some("studio")), ("Workshop", None)]);
     }
 
     #[test]
-    fn a_conversation_in_another_profiles_list_is_listed() {
+    fn a_conversation_in_another_accounts_list_is_listed() {
         let mac = Mac::new();
-        let new = crate::NewProfile { app: "claude", name: "Studio", colour: "blue", existing_data_dir: None, existing_config_dir: None };
-        let profile = mac.twiins().add_profile(new).unwrap();
-        let record = profile.data_dir.join("claude-code-sessions/acct/org/local_a.json");
+        let new = crate::NewAccount { app: "claude", name: "Studio", colour: "blue", existing_data_dir: None, existing_config_dir: None };
+        let account = mac.twiins().add_account(new).unwrap();
+        let record = account.data_dir.join("claude-code-sessions/acct/org/local_a.json");
         mac.write(record.strip_prefix(&mac.0).unwrap().to_str().unwrap(), r#"{"cliSessionId":"one","title":"Menu"}"#);
         mac.write(".claude/projects/-work/one.jsonl", "{}");
         let found = mac.discover();
         assert!(found.settings_folders[0].conversations[0].listed);
-        assert_eq!(found.accounts, []);
+        assert_eq!(found.sign_ins, []);
     }
 
     #[test]
@@ -497,44 +497,44 @@ mod tests {
     }
 
     #[test]
-    fn an_account_signed_in_to_a_profile_is_not_new() {
+    fn a_sign_in_already_on_the_list_is_not_new() {
         let mac = Mac::new();
         mac.record("acct-studio", "local_a", r#"{"title":"Menu"}"#);
         mac.record("acct-other", "local_b", r#"{"title":"Budget"}"#);
-        let new = crate::NewProfile { app: "claude", name: "Studio", colour: "blue", existing_data_dir: None, existing_config_dir: None };
-        let profile = mac.twiins().add_profile(new).unwrap();
-        std::fs::write(profile.data_dir.join("config.json"), r#"{"lastKnownAccountUuid":"acct-studio"}"#).unwrap();
-        let mut found: Vec<_> = mac.discover().accounts.into_iter().map(|a| (a.id, a.profile)).collect();
+        let new = crate::NewAccount { app: "claude", name: "Studio", colour: "blue", existing_data_dir: None, existing_config_dir: None };
+        let account = mac.twiins().add_account(new).unwrap();
+        std::fs::write(account.data_dir.join("config.json"), r#"{"lastKnownAccountUuid":"acct-studio"}"#).unwrap();
+        let mut found: Vec<_> = mac.discover().sign_ins.into_iter().map(|a| (a.id, a.account)).collect();
         found.sort();
         assert_eq!(found, [("acct-other".into(), None), ("acct-studio".into(), Some("studio".to_string()))]);
     }
 
     #[test]
-    fn an_account_whose_conversations_a_profile_already_holds_is_not_new() {
+    fn a_sign_in_whose_conversations_an_account_already_holds_is_not_new() {
         let mac = Mac::new();
         mac.record("acct", "local_one", r#"{"cliSessionId":"one","title":"Menu"}"#);
         mac.write(".claude-studio/projects/-work/one.jsonl", "{}");
-        let new = crate::NewProfile { app: "claude", name: "Studio", colour: "blue", existing_data_dir: None, existing_config_dir: Some(mac.0.join(".claude-studio")) };
-        let profile = mac.twiins().add_profile(new).unwrap();
-        let found = || mac.discover().accounts.into_iter().map(|a| (a.profile, a.settings_folder)).next().unwrap();
+        let new = crate::NewAccount { app: "claude", name: "Studio", colour: "blue", existing_data_dir: None, existing_config_dir: Some(mac.0.join(".claude-studio")) };
+        let account = mac.twiins().add_account(new).unwrap();
+        let found = || mac.discover().sign_ins.into_iter().map(|a| (a.account, a.settings_folder)).next().unwrap();
 
         assert_eq!(found(), (Some("studio".into()), None));
 
-        std::fs::write(profile.data_dir.join("config.json"), r#"{"lastKnownAccountUuid":"someone-else"}"#).unwrap();
+        std::fs::write(account.data_dir.join("config.json"), r#"{"lastKnownAccountUuid":"someone-else"}"#).unwrap();
         assert_eq!(found(), (None, None));
     }
 
     #[test]
-    fn suggests_the_settings_folder_that_already_holds_an_accounts_conversations() {
+    fn suggests_the_settings_folder_that_already_holds_the_conversations_of_a_sign_in() {
         let mac = Mac::new();
-        for (account, id) in [("acct-a", "one"), ("acct-a", "two"), ("acct-a", "three"), ("acct-b", "four")] {
-            mac.record(account, &format!("local_{id}"), &format!(r#"{{"cliSessionId":"{id}","title":"Menu"}}"#));
+        for (sign_in, id) in [("acct-a", "one"), ("acct-a", "two"), ("acct-a", "three"), ("acct-b", "four")] {
+            mac.record(sign_in, &format!("local_{id}"), &format!(r#"{{"cliSessionId":"{id}","title":"Menu"}}"#));
             mac.write(&format!(".claude/projects/-work/{id}.jsonl"), "{}");
         }
         mac.write(".claude-garden/projects/-work/one.jsonl", "{}");
         mac.write(".claude-studio/projects/-work/two.jsonl", "{}");
         mac.write(".claude-studio/projects/-work/three.jsonl", "{}");
-        let mut found: Vec<_> = mac.discover().accounts.into_iter().map(|a| (a.id, a.settings_folder)).collect();
+        let mut found: Vec<_> = mac.discover().sign_ins.into_iter().map(|a| (a.id, a.settings_folder)).collect();
         found.sort();
         assert_eq!(found, [("acct-a".into(), Some(mac.0.join(".claude-studio"))), ("acct-b".into(), None)]);
     }

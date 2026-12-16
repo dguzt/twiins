@@ -24,16 +24,16 @@ pub fn shown(path: &Path, home: &Path) -> String {
     }
 }
 
-pub fn instructions(template: &str, profile: &str, folder: &str, usual: &str) -> String {
-    template.replace("{profile}", profile).replace("{folder}", folder).replace("{usual}", usual)
+pub fn instructions(template: &str, account: &str, folder: &str, usual: &str) -> String {
+    template.replace("{account}", account).replace("{folder}", folder).replace("{usual}", usual)
 }
 
-pub fn command(base: &str, id: &str, profile_name: &str, env: &[(String, PathBuf)], home: &Path) -> Command {
-    let label: String = profile_name.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
+pub fn command(base: &str, id: &str, account_name: &str, env: &[(String, PathBuf)], home: &Path) -> Command {
+    let label: String = account_name.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
     let assignments: Vec<String> = env.iter().map(|(key, path)| format!("{key}={}", quoted(path, home))).collect();
     Command {
         name: format!("{base}-{id}"),
-        script: format!("{MARK} for the profile \"{label}\". It goes away with the profile.\n{} exec {base} \"$@\"\n", assignments.join(" ")),
+        script: format!("{MARK} for the account \"{label}\". It goes away with the account.\n{} exec {base} \"$@\"\n", assignments.join(" ")),
     }
 }
 

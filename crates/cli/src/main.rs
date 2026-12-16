@@ -3,7 +3,7 @@ use clap::{Parser, Subcommand};
 use std::path::PathBuf;
 use twiins_core::links::LinkWatch;
 use twiins_core::system::MacOs;
-use twiins_core::{NewProfile, Twiins};
+use twiins_core::{NewAccount, Twiins};
 
 #[derive(Parser)]
 #[command(name = "twiins", version, about = "Run several copies of one desktop app, each with its own account")]
@@ -110,42 +110,42 @@ fn main() -> Result<()> {
             }
         }
         Cmd::List => {
-            let profiles = twiins.profiles()?;
+            let accounts = twiins.accounts()?;
             if cli.json {
-                println!("{}", serde_json::to_string_pretty(&profiles)?);
-            } else if profiles.is_empty() {
+                println!("{}", serde_json::to_string_pretty(&accounts)?);
+            } else if accounts.is_empty() {
                 println!("No accounts yet. Try: twiins adopt Work");
             } else {
-                for status in profiles {
+                for status in accounts {
                     let state = match status.pid {
                         Some(pid) => format!("running (pid {pid})"),
                         None => "not running".to_string(),
                     };
-                    let kind = if status.profile.adopted { " [original]" } else { "" };
+                    let kind = if status.account.adopted { " [original]" } else { "" };
                     println!(
                         "{:<14} {:<10} {:<8} {}{}",
-                        status.profile.id, status.app_name, status.profile.colour, state, kind
+                        status.account.id, status.app_name, status.account.colour, state, kind
                     );
                 }
             }
         }
         Cmd::Add { name, app, colour, data_dir, config_dir } => {
-            let profile = twiins.add_profile(NewProfile {
+            let account = twiins.add_account(NewAccount {
                 app: &app,
                 name: &name,
                 colour: &colour,
                 existing_data_dir: data_dir,
                 existing_config_dir: config_dir,
             })?;
-            println!("Created account '{}' ({})", profile.name, profile.id);
+            println!("Created account '{}' ({})", account.name, account.id);
         }
         Cmd::Adopt { name, app, colour } => {
-            let profile = twiins.adopt(&app, &name, &colour)?;
-            println!("Kept the original app as account '{}' ({})", profile.name, profile.id);
+            let account = twiins.adopt(&app, &name, &colour)?;
+            println!("Kept the original app as account '{}' ({})", account.name, account.id);
         }
         Cmd::Remove { id } => {
-            let profile = twiins.remove_profile(&id)?;
-            println!("Removed account '{}'. Its folders and sessions stay; see: twiins space", profile.name);
+            let account = twiins.remove_account(&id)?;
+            println!("Removed account '{}'. Its folders and sessions stay; see: twiins space", account.name);
         }
         Cmd::Space => {
             let left = twiins.space()?;
@@ -160,8 +160,8 @@ fn main() -> Result<()> {
             }
         }
         Cmd::Restore { id } => {
-            let profile = twiins.restore_removed(&id)?;
-            println!("'{}' is back, with its folders and sessions", profile.name);
+            let account = twiins.restore_removed(&id)?;
+            println!("'{}' is back, with its folders and sessions", account.name);
         }
         Cmd::Free { id, yes } => {
             let item = twiins.space()?.into_iter().find(|item| item.id == id).ok_or_else(|| anyhow!("no removed account called '{id}'. See: twiins space"))?;
@@ -179,12 +179,12 @@ fn main() -> Result<()> {
             println!("{}'s folders are in the Trash. Put them back from there to keep the sessions.", item.name);
         }
         Cmd::Open { id } => {
-            let profile = twiins.open(&id)?;
+            let account = twiins.open(&id)?;
             let _ = twiins.keep_links(&mut LinkWatch::default());
-            println!("Opened '{}'", profile.name);
+            println!("Opened '{}'", account.name);
         }
         Cmd::Edit { id, name, colour } => {
-            twiins.edit_profile(&id, &name, &colour)?;
+            twiins.edit_account(&id, &name, &colour)?;
             println!("Saved '{name}'");
         }
         Cmd::Health => {

@@ -41,7 +41,7 @@ export const linksNeedAttention = () => state.links === "taken" || state.links =
 
 export function linksPage() {
   const [tone, mark, title, detail, button] = LINKS[state.links];
-  const several = state.profiles.length > 1;
+  const several = state.accounts.length > 1;
   return html`<h1>${t("links_title")}</h1>
     <div class="card"><div class="line" style="min-height: 72px"><span class="ring ${tone}" aria-hidden="true">${mark}</span>
       <div class="grow" role="status"><h2 class="${tone === "warn" ? "warn" : ""}">${t(title)}</h2>${detail && html`<span class="muted">${t(detail)}</span>`}</div>
@@ -62,7 +62,7 @@ export function spacePage() {
     <button type="button" class="button" data-do="restore" data-id="${item.id}" data-key="restore-${item.id}" aria-label="${t("space_restore")}: ${item.name}">${t("space_restore")}</button>
     <button type="button" class="button danger" data-do="ask-free" data-id="${item.id}" data-key="free-${item.id}" aria-label="${t("space_free")}: ${item.name}">${t("space_free")}</button></div>`;
   return html`<h1>${t("page_space")}</h1>
-    ${state.profiles.length > 0 && html`<div class="card">${state.profiles.map((p) => html`<div class="line small" style="padding-right: 8px">${accountIcon(p.pid ? { ...p, pid: null } : p, "small")}<b class="grow cut">${p.name}</b><span class="muted number">${used(p)}</span>
+    ${state.accounts.length > 0 && html`<div class="card">${state.accounts.map((p) => html`<div class="line small" style="padding-right: 8px">${accountIcon(p.pid ? { ...p, pid: null } : p, "small")}<b class="grow cut">${p.name}</b><span class="muted number">${used(p)}</span>
       <button type="button" class="icon-button" data-do="finder" data-id="${p.id}" data-key="finder-${p.id}" aria-label="${t("show_in_finder", { name: p.name })}" title="${t("show_in_finder", { name: p.name })}">${icon(FOLDER)}</button></div>`)}</div>`}
     ${removed.length > 0 && html`<div class="column gap"><h2>${t("removed_accounts")}</h2><div class="card">${removed.map(gone)}</div></div>`}`;
 }
@@ -71,7 +71,7 @@ export function spacePage() {
 export async function loadSpace() {
   removed = await invoke("space");
   show();
-  for (const { id } of state.profiles) {
+  for (const { id } of state.accounts) {
     const known = await invoke("usage", { id }).catch(() => null);
     if (known) usage.set(id, known);
     show();

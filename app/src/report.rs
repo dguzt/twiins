@@ -12,8 +12,8 @@ fn macos_version() -> String {
 
 pub fn build(problem_code: &str) -> String {
     let twiins = twiins();
-    let profiles = twiins.profiles().unwrap_or_default();
-    let open_count = profiles.iter().filter(|profile| profile.pid.is_some()).count();
+    let accounts = twiins.accounts().unwrap_or_default();
+    let open_count = accounts.iter().filter(|account| account.pid.is_some()).count();
     let apps: Vec<String> = twiins
         .supported_apps()
         .unwrap_or_default()
@@ -26,7 +26,7 @@ pub fn build(problem_code: &str) -> String {
         format!("macOS {}", macos_version()),
         format!("Language: {}", twiins.language().unwrap_or("en")),
         format!("Problem: {problem_code}"),
-        format!("Accounts: {} ({open_count} open)", profiles.len()),
+        format!("Accounts: {} ({open_count} open)", accounts.len()),
         format!("Link routing: {}", if twiins.links_come_to_twiins().unwrap_or(false) { "on" } else { "off" }),
         format!("Apps: {}", apps.join(", ")),
     ]

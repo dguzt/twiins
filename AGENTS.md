@@ -26,7 +26,7 @@ cd site && npm ci && npm run dev
 ## Rules
 
 - Never delete or move a user's data. Twiins creates folders, it never removes one it did not make, and it moves to the Trash only after the user confirms.
-- Never write into Claude's own session records or into `~/.claude`. One exception: copying an account's sessions into its own profile (`transfer.rs`). Only when the profile is signed in to the same account and both windows are closed, after a backup, without overwriting anything, and only reading from the original Claude.
+- Never write into Claude's own session records or into `~/.claude`. One exception: copying an account's sessions into its own folders (`transfer.rs`). Only when the account's window is signed in to the same Claude account and both windows are closed, after a backup, without overwriting anything, and only reading from the original Claude.
 - Never modify the installed Claude app. Extra accounts run from copies under `~/Library/Application Support/Twiins/apps`.
 - Tests use temporary folders, never the real home folder.
 - Never log the content of a sign-in link.

@@ -13,7 +13,6 @@ tauri = { version = "2", features = ["tray-icon", "image-png"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 anyhow = "1"
-base64 = "0.22"
 plist = "1"
 twiins-core = { path = "../crates/core" }
 tauri-plugin-updater = "2"

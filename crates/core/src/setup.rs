@@ -1,13 +1,13 @@
 //! Sets up several accounts at once: first what would change, then all of it or none.
-use crate::profile::Profile;
+use crate::account::Account;
 use crate::system::System;
-use crate::{ensure_own_folders, NewProfile, TerminalCommand, Twiins};
+use crate::{ensure_own_folders, NewAccount, TerminalCommand, Twiins};
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
 #[derive(Debug, Clone, Deserialize)]
-pub struct NewAccount {
+pub struct RequestedAccount {
     pub app: String,
     pub name: String,
     pub colour: String,
@@ -20,46 +20,46 @@ pub struct NewAccount {
 #[derive(Debug, Clone, Serialize)]
 pub struct PlannedAccount {
     #[serde(flatten)]
-    pub profile: Profile,
+    pub account: Account,
     pub command: Option<TerminalCommand>,
 }
 
-impl NewAccount {
-    fn profile(&self) -> NewProfile<'_> {
-        NewProfile { app: &self.app, name: &self.name, colour: &self.colour, existing_data_dir: None, existing_config_dir: self.settings_folder.clone() }
+impl RequestedAccount {
+    fn account(&self) -> NewAccount<'_> {
+        NewAccount { app: &self.app, name: &self.name, colour: &self.colour, existing_data_dir: None, existing_config_dir: self.settings_folder.clone() }
     }
 }
 
 impl<S: System> Twiins<S> {
     /// What `set_up` would make. Nothing is written.
-    pub fn plan_setup(&self, accounts: &[NewAccount]) -> Result<Vec<PlannedAccount>> {
+    pub fn plan_setup(&self, requested: &[RequestedAccount]) -> Result<Vec<PlannedAccount>> {
         let recipes = self.recipes()?;
-        let planned = self.planned_profiles(&self.load()?.profiles, accounts)?;
-        Ok(planned.into_iter().map(|profile| PlannedAccount { command: self.terminal_command(&profile, &recipes), profile }).collect())
+        let planned = self.planned_accounts(&self.load()?.accounts, requested)?;
+        Ok(planned.into_iter().map(|account| PlannedAccount { command: self.terminal_command(&account, &recipes), account }).collect())
     }
 
-    pub fn set_up(&self, accounts: &[NewAccount]) -> Result<Vec<Profile>> {
+    pub fn set_up(&self, requested: &[RequestedAccount]) -> Result<Vec<Account>> {
         self.change(|file| {
-            let planned = self.planned_profiles(&file.profiles, accounts)?;
-            for profile in planned.iter().filter(|profile| !profile.adopted) {
-                self.make_folders(profile)?;
+            let planned = self.planned_accounts(&file.accounts, requested)?;
+            for account in planned.iter().filter(|account| !account.adopted) {
+                self.make_folders(account)?;
             }
-            file.profiles.extend(planned.iter().cloned());
+            file.accounts.extend(planned.iter().cloned());
             Ok(planned)
         })
     }
 
-    fn planned_profiles(&self, existing: &[Profile], accounts: &[NewAccount]) -> Result<Vec<Profile>> {
-        let mut profiles = existing.to_vec();
-        for account in accounts {
-            let profile = if account.original {
-                self.original(&profiles, &account.app, &account.name, &account.colour)?
+    fn planned_accounts(&self, existing: &[Account], requested: &[RequestedAccount]) -> Result<Vec<Account>> {
+        let mut accounts = existing.to_vec();
+        for request in requested {
+            let account = if request.original {
+                self.original(&accounts, &request.app, &request.name, &request.colour)?
             } else {
-                self.separate(&profiles, account.profile())?
+                self.separate(&accounts, request.account())?
             };
-            ensure_own_folders(&profile, &profiles)?;
-            profiles.push(Profile { no_terminal_command: !account.terminal_command, ..profile });
+            ensure_own_folders(&account, &accounts)?;
+            accounts.push(Account { no_terminal_command: !request.terminal_command, ..account });
         }
-        Ok(profiles.split_off(existing.len()))
+        Ok(accounts.split_off(existing.len()))
     }
 }

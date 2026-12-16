@@ -10,7 +10,7 @@ pub fn twiins() -> Twiins<MacOs> {
     Twiins::new(MacOs)
 }
 
-pub fn open_profile(id: &str) -> Result<()> {
+pub fn open_account(id: &str) -> Result<()> {
     twiins().open(id)?;
     Ok(())
 }

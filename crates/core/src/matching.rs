@@ -1,27 +1,27 @@
-use crate::profile::Profile;
+use crate::account::Account;
 use crate::recipe::Recipe;
 use crate::system::Process;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-pub(crate) fn render(template: &str, profile: &Profile) -> String {
-    let config_dir = profile.config_dir.as_deref().unwrap_or(Path::new(""));
+pub(crate) fn render(template: &str, account: &Account) -> String {
+    let config_dir = account.config_dir.as_deref().unwrap_or(Path::new(""));
     template
-        .replace("{data_dir}", &profile.data_dir.to_string_lossy())
+        .replace("{data_dir}", &account.data_dir.to_string_lossy())
         .replace("{config_dir}", &config_dir.to_string_lossy())
 }
 
-pub fn launch_plan(profile: &Profile, recipe: &Recipe) -> (Vec<String>, BTreeMap<String, String>) {
-    if profile.adopted {
+pub fn launch_plan(account: &Account, recipe: &Recipe) -> (Vec<String>, BTreeMap<String, String>) {
+    if account.adopted {
         return (Vec::new(), BTreeMap::new());
     }
-    let args = recipe.isolation.launch_args.iter().map(|arg| render(arg, profile)).collect();
+    let args = recipe.isolation.launch_args.iter().map(|arg| render(arg, account)).collect();
     let env = recipe
         .isolation
         .env
         .iter()
-        .filter(|(_, value)| profile.config_dir.is_some() || !value.contains("{config_dir}"))
-        .map(|(name, value)| (name.clone(), render(value, profile)))
+        .filter(|(_, value)| account.config_dir.is_some() || !value.contains("{config_dir}"))
+        .map(|(name, value)| (name.clone(), render(value, account)))
         .collect();
     (args, env)
 }
@@ -38,7 +38,7 @@ pub(crate) fn contains_whole_argument(command: &str, argument: &str) -> bool {
 }
 
 pub(crate) fn running_pid(
-    profile: &Profile,
+    account: &Account,
     recipe: &Recipe,
     executables: &[PathBuf],
     processes: &[Process],
@@ -52,8 +52,8 @@ pub(crate) fn running_pid(
     };
     let template = data_dir_template(recipe)?;
     let flag_prefix = template.split("{data_dir}").next().unwrap_or("");
-    let own_argument = render(template, profile);
-    let uses_default_folder = profile.adopted || default_data_dir == Some(profile.data_dir.as_path());
+    let own_argument = render(template, account);
+    let uses_default_folder = account.adopted || default_data_dir == Some(account.data_dir.as_path());
     processes
         .iter()
         .filter(|process| started_from(&process.command))
@@ -64,11 +64,11 @@ pub(crate) fn running_pid(
         .map(|process| process.pid)
 }
 
-/// The profile's own copy running on a folder that is not the profile's.
-pub(crate) fn astray_pid(profile: &Profile, recipe: &Recipe, copy: &Path, processes: &[Process]) -> Option<i32> {
+/// The account's own copy running on a folder that is not the account's.
+pub(crate) fn astray_pid(account: &Account, recipe: &Recipe, copy: &Path, processes: &[Process]) -> Option<i32> {
     let template = data_dir_template(recipe)?;
     let flag_prefix = template.split("{data_dir}").next().unwrap_or("");
-    let own_argument = render(template, profile);
+    let own_argument = render(template, account);
     let copy = copy.to_string_lossy();
     processes
         .iter()
@@ -104,8 +104,8 @@ mod tests {
         (recipe, app)
     }
 
-    fn profile(data_dir: &str) -> Profile {
-        Profile {
+    fn account(data_dir: &str) -> Account {
+        Account {
             id: "work".into(),
             name: "Work".into(),
             colour: "blue".into(),
@@ -120,16 +120,16 @@ mod tests {
     }
 
     #[test]
-    fn copy_opened_outside_twiins_belongs_to_the_profile_on_the_default_folder() {
+    fn copy_opened_outside_twiins_belongs_to_the_account_on_the_default_folder() {
         let (recipe, app) = claude();
         let default_dir = Path::new("/home/Library/Application Support/Claude");
         let opened_from_dock = [Process { pid: 7, command: "/Applications/Claude.app/Contents/MacOS/Claude".into() }];
 
-        let on_default = profile("/home/Library/Application Support/Claude");
+        let on_default = account("/home/Library/Application Support/Claude");
         assert_eq!(running_pid(&on_default, &recipe, &[app.executable.clone()], &opened_from_dock, Some(default_dir)), Some(7));
 
         assert!(started_without_own_folder(&recipe, 7, &opened_from_dock));
-        let elsewhere = profile("/home/other");
+        let elsewhere = account("/home/other");
         assert_eq!(running_pid(&elsewhere, &recipe, &[app.executable], &opened_from_dock, Some(default_dir)), None);
     }
 

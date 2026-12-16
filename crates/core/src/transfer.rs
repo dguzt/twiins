@@ -1,11 +1,11 @@
-//! Copies the sessions an account left in the app's usual folders into the account's own profile. The usual folders are only read.
+//! Copies the sessions an account left in the app's usual folders into the account's own ones. The usual folders are only read.
 use crate::account_folder;
 use crate::app_state;
 use crate::conversation::{self, Comparison};
 use crate::discovery::Session;
 use crate::error::UserError;
 use crate::matching::running_pid;
-use crate::profile::Profile;
+use crate::account::Account;
 use crate::recipe::Recipe;
 use crate::system::System;
 use crate::{app_copy, position, Twiins};
@@ -18,7 +18,7 @@ use std::path::{Path, PathBuf};
 #[serde(rename_all = "kebab-case")]
 pub enum Blocked {
     NotSignedIn,
-    /// The app's usual window is on this same account, so its sessions are already where they belong.
+    /// The app's usual window uses this same sign-in, so its sessions are already where they belong.
     SameAccountAsOriginal,
 }
 
@@ -27,9 +27,9 @@ pub struct SessionCopy {
     pub blocked: Option<Blocked>,
     pub ready: Vec<ReadySession>,
     pub already_there: usize,
-    /// Listed, but with no conversation the profile can open.
+    /// Listed, but with no conversation the account can open.
     pub without_conversation: usize,
-    /// Of the ready ones, those whose copy in the usual folder has messages the profile's copy lacks. The profile's copy stays.
+    /// Of the ready ones, those whose copy in the usual folder has messages the account's copy lacks. The account's copy stays.
     pub more_in_original: usize,
 }
 
@@ -39,7 +39,7 @@ pub struct ReadySession {
     pub record: PathBuf,
     pub title: String,
     pub last_used: Option<u64>,
-    /// Absent when the profile's settings folder already holds it.
+    /// Absent when the account's settings folder already holds it.
     #[serde(skip)]
     conversation: Option<PathBuf>,
     #[serde(skip)]
@@ -52,7 +52,7 @@ pub struct CopiedSessions {
     pub conversations: usize,
     /// Copied, but reading them back did not give what was expected.
     pub unconfirmed: usize,
-    /// Files the profile already had with other content. They stay as they were.
+    /// Files the account already had with other content. They stay as they were.
     pub kept: Vec<PathBuf>,
     pub backup: PathBuf,
 }
@@ -86,56 +86,56 @@ impl Folders {
 }
 
 impl<S: System> Twiins<S> {
-    /// What can be copied into the profile. Nothing is written.
+    /// What can be copied into the account. Nothing is written.
     pub fn sessions_to_copy(&self, id: &str) -> Result<SessionCopy> {
-        let profile = self.profile(id)?;
-        let Some(account) = app_state::read(&profile.data_dir).account else {
+        let account = self.account(id)?;
+        let Some(sign_in) = app_state::read(&account.data_dir).sign_in else {
             return Ok(SessionCopy { blocked: Some(Blocked::NotSignedIn), ..Default::default() });
         };
-        let recipe = self.recipe(&profile.app)?;
+        let recipe = self.recipe(&account.app)?;
         let Some(folders) = Folders::of(self, &recipe) else { return Ok(SessionCopy::default()) };
-        if profile.data_dir == folders.usual_data || app_state::read(&folders.usual_data).account.as_ref() == Some(&account) {
+        if account.data_dir == folders.usual_data || app_state::read(&folders.usual_data).sign_in.as_ref() == Some(&sign_in) {
             return Ok(SessionCopy { blocked: Some(Blocked::SameAccountAsOriginal), ..Default::default() });
         }
-        let found = self.discover(&profile.app)?.accounts.into_iter().find(|found| found.id == account);
-        plan(&profile, &folders, found.map(|found| found.sessions).unwrap_or_default(), &account)
+        let found = self.discover(&account.app)?.sign_ins.into_iter().find(|found| found.id == sign_in);
+        plan(&account, &folders, found.map(|found| found.sessions).unwrap_or_default(), &sign_in)
     }
 
-    /// The windows that must be closed before copying: the app's usual one and the profile's.
+    /// The windows that must be closed before copying: the app's usual one and the account's.
     pub fn open_windows_for_copy(&self, id: &str) -> Result<OpenWindows> {
-        let profile = self.profile(id)?;
-        let recipe = self.recipe(&profile.app)?;
+        let account = self.account(id)?;
+        let recipe = self.recipe(&account.app)?;
         let processes = self.system.processes();
         let usual = self.default_data_dir(&recipe).zip(self.installed(&recipe));
         let original = usual.is_some_and(|(data_dir, app)| {
-            let original = Profile { data_dir: data_dir.clone(), adopted: true, ..profile.clone() };
+            let original = Account { data_dir: data_dir.clone(), adopted: true, ..account.clone() };
             running_pid(&original, &recipe, &[app.executable], &processes, Some(&data_dir)).is_some()
         });
-        let own = self.pid_of(&profile).or_else(|| self.astray_pid_of(&profile, &processes)).is_some() || app_copy::in_use(&self.root, id, &processes);
-        Ok(OpenWindows { original, profile: own })
+        let own = self.pid_of(&account).or_else(|| self.astray_pid_of(&account, &processes)).is_some() || app_copy::in_use(&self.root, id, &processes);
+        Ok(OpenWindows { original, account: own })
     }
 
-    /// Copies the chosen records, and the conversations the profile lacks. Safe to run again after being cut short.
+    /// Copies the chosen records, and the conversations the account lacks. Safe to run again after being cut short.
     pub fn copy_sessions(&self, id: &str, chosen: &[PathBuf]) -> Result<CopiedSessions> {
         let _one_at_a_time = self.lock(COPYING_LOCK)?;
-        let profile = self.profile(id)?;
+        let account = self.account(id)?;
         let open = self.open_windows_for_copy(id)?;
-        if open.original || open.profile {
-            let name = if open.original { self.recipe(&profile.app)?.name } else { profile.name.clone() };
+        if open.original || open.account {
+            let name = if open.original { self.recipe(&account.app)?.name } else { account.name.clone() };
             return Err(UserError::new("error_close_first").with("name", name).into());
         }
         let plan = self.sessions_to_copy(id)?;
         if plan.blocked.is_some() {
-            return Err(UserError::new("error_sessions_other_account").with("name", &profile.name).into());
+            return Err(UserError::new("error_sessions_other_account").with("name", &account.name).into());
         }
         let ready: Vec<ReadySession> = plan.ready.into_iter().filter(|session| chosen.contains(&session.record)).collect();
-        let recipe = self.recipe(&profile.app)?;
+        let recipe = self.recipe(&account.app)?;
         let folders = Folders::of(self, &recipe).expect("a plan needs these folders");
-        let backup = self.back_up_before_copying(&profile, &folders, ready.iter().any(|session| session.conversation.is_some()))?;
+        let backup = self.back_up_before_copying(&account, &folders, ready.iter().any(|session| session.conversation.is_some()))?;
         let mut copied = CopiedSessions { sessions: 0, conversations: 0, unconfirmed: 0, kept: vec![], backup };
         let mut kept = BTreeSet::new();
         for session in &ready {
-            if copy_session(session, &profile, &folders, &mut kept)? {
+            if copy_session(session, &account, &folders, &mut kept)? {
                 copied.sessions += 1;
                 copied.conversations += usize::from(session.conversation.is_some());
             } else {
@@ -146,20 +146,20 @@ impl<S: System> Twiins<S> {
         Ok(copied)
     }
 
-    fn profile(&self, id: &str) -> Result<Profile> {
+    fn account(&self, id: &str) -> Result<Account> {
         let mut file = self.load()?;
-        let index = position(&file.profiles, id)?;
-        Ok(file.profiles.swap_remove(index))
+        let index = position(&file.accounts, id)?;
+        Ok(file.accounts.swap_remove(index))
     }
 
-    fn back_up_before_copying(&self, profile: &Profile, folders: &Folders, with_conversations: bool) -> Result<PathBuf> {
+    fn back_up_before_copying(&self, account: &Account, folders: &Folders, with_conversations: bool) -> Result<PathBuf> {
         let backups = self.root.join("backups");
-        let names = std::iter::once(format!("{}-{}", profile.id, crate::now())).chain((2..).map(|copy| format!("{}-{}-{copy}", profile.id, crate::now())));
+        let names = std::iter::once(format!("{}-{}", account.id, crate::now())).chain((2..).map(|copy| format!("{}-{}-{copy}", account.id, crate::now())));
         let backup = names.map(|name| backups.join(name)).find(|folder| !folder.exists()).expect("an unused folder name");
         std::fs::create_dir_all(&backup).with_context(|| format!("creating {}", backup.display()))?;
-        let mut kept = vec![profile.data_dir.join(&folders.records)];
-        kept.extend(folders.notes.iter().map(|notes| profile.data_dir.join(notes)));
-        if let Some(settings) = &profile.config_dir {
+        let mut kept = vec![account.data_dir.join(&folders.records)];
+        kept.extend(folders.notes.iter().map(|notes| account.data_dir.join(notes)));
+        if let Some(settings) = &account.config_dir {
             kept.extend(folders.history.iter().map(|history| settings.join(history)));
             kept.extend(with_conversations.then(|| settings.join(&folders.conversations)));
         }
@@ -175,11 +175,11 @@ const COPYING_LOCK: &str = "sessions.lock";
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 pub struct OpenWindows {
     pub original: bool,
-    pub profile: bool,
+    pub account: bool,
 }
 
-fn plan(profile: &Profile, folders: &Folders, sessions: Vec<Session>, account: &str) -> Result<SessionCopy> {
-    let listed = crate::listed_sessions(&profile.data_dir.join(&folders.records), Some(account), &folders.key);
+fn plan(account: &Account, folders: &Folders, sessions: Vec<Session>, sign_in: &str) -> Result<SessionCopy> {
+    let listed = crate::listed_sessions(&account.data_dir.join(&folders.records), Some(sign_in), &folders.key);
     let mut plan = SessionCopy::default();
     let mut seen = HashSet::new();
     for session in sessions {
@@ -188,14 +188,14 @@ fn plan(profile: &Profile, folders: &Folders, sessions: Vec<Session>, account: &
             plan.without_conversation += 1;
             continue;
         };
-        if profile.data_dir.join(&record).exists() || listed.contains(&conversation) || !seen.insert(conversation.clone()) {
+        if account.data_dir.join(&record).exists() || listed.contains(&conversation) || !seen.insert(conversation.clone()) {
             plan.already_there += 1;
             continue;
         }
         let held_by = |settings: &Path| session.files.iter().find(|file| file.starts_with(settings));
-        let own = profile.config_dir.as_deref().and_then(held_by);
+        let own = account.config_dir.as_deref().and_then(held_by);
         let usual = held_by(&folders.usual_settings);
-        if own.is_none() && profile.config_dir.as_ref() == Some(&folders.usual_settings) {
+        if own.is_none() && account.config_dir.as_ref() == Some(&folders.usual_settings) {
             plan.without_conversation += 1;
             continue;
         }
@@ -213,9 +213,9 @@ fn has_more(usual: &Path, own: &Path) -> Result<bool> {
 }
 
 /// The record goes last: while it is missing, the session counts as not copied yet. Returns whether the copies read back as expected.
-fn copy_session(session: &ReadySession, profile: &Profile, folders: &Folders, kept: &mut BTreeSet<PathBuf>) -> Result<bool> {
+fn copy_session(session: &ReadySession, account: &Account, folders: &Folders, kept: &mut BTreeSet<PathBuf>) -> Result<bool> {
     let mut whole = true;
-    if let Some(settings) = &profile.config_dir {
+    if let Some(settings) = &account.config_dir {
         let mut from_settings = folders.usual_settings.as_path();
         if let Some(conversation) = &session.conversation {
             let project = conversation.parent().context("a conversation outside any project")?;
@@ -236,9 +236,9 @@ fn copy_session(session: &ReadySession, profile: &Profile, folders: &Folders, ke
     let source = folders.usual_data.join(&session.record);
     let mut text = std::fs::read_to_string(&source).with_context(|| format!("reading {}", source.display()))?;
     if let Some(notes) = &folders.notes {
-        text = move_notes(&text, &folders.usual_data.join(notes), &profile.data_dir.join(notes))?;
+        text = move_notes(&text, &folders.usual_data.join(notes), &account.data_dir.join(notes))?;
     }
-    let record = profile.data_dir.join(&session.record);
+    let record = account.data_dir.join(&session.record);
     if let Some(index) = &folders.index {
         let original = source.with_file_name(index);
         if original.is_file() {
@@ -290,7 +290,7 @@ mod tests {
     use super::*;
     use crate::app_copy::AppCopy;
     use crate::system::{InstalledApp, KeychainPrompt, Process};
-    use crate::NewProfile;
+    use crate::NewAccount;
     use std::cell::RefCell;
     use std::collections::BTreeMap;
     use std::sync::atomic::{AtomicUsize, Ordering};
@@ -305,7 +305,7 @@ mod tests {
     }
 
     impl Mac {
-        /// Lumen's sessions are listed in the usual folder, which is now on another account. Lumen has its own profile.
+        /// Lumen's sessions are listed in the usual folder, which now has another sign-in. Lumen has its own account.
         fn new() -> Self {
             static MADE: AtomicUsize = AtomicUsize::new(0);
             let home = std::env::temp_dir().join(format!("twiins-transfer-{}-{}", std::process::id(), MADE.fetch_add(1, Ordering::Relaxed)));
@@ -314,7 +314,7 @@ mod tests {
             mac.sign_in(USUAL, "personal");
             mac.write(".claude-lumen/projects/-work/seed.jsonl", "{}");
             let existing = Some(mac.home.join(".claude-lumen"));
-            mac.twiins().add_profile(NewProfile { app: "claude", name: "Lumen", colour: "blue", existing_data_dir: None, existing_config_dir: existing }).unwrap();
+            mac.twiins().add_account(NewAccount { app: "claude", name: "Lumen", colour: "blue", existing_data_dir: None, existing_config_dir: existing }).unwrap();
             mac.sign_in(LUMEN, "lumen");
             mac
         }
@@ -334,12 +334,12 @@ mod tests {
             std::fs::read_to_string(self.home.join(path)).unwrap()
         }
 
-        fn sign_in(&self, data_dir: &str, account: &str) {
-            self.write(&format!("{data_dir}/config.json"), &format!(r#"{{"lastKnownAccountUuid":"{account}"}}"#));
+        fn sign_in(&self, data_dir: &str, sign_in: &str) {
+            self.write(&format!("{data_dir}/config.json"), &format!(r#"{{"lastKnownAccountUuid":"{sign_in}"}}"#));
         }
 
-        fn list(&self, account: &str, name: &str, conversation: &str) {
-            self.write(&format!("{USUAL}/claude-code-sessions/{account}/org/{name}.json"), &format!(r#"{{"cliSessionId":"{conversation}","title":"{name}"}}"#));
+        fn list(&self, sign_in: &str, name: &str, conversation: &str) {
+            self.write(&format!("{USUAL}/claude-code-sessions/{sign_in}/org/{name}.json"), &format!(r#"{{"cliSessionId":"{conversation}","title":"{name}"}}"#));
         }
 
         fn plan(&self) -> SessionCopy {
@@ -428,7 +428,7 @@ mod tests {
     }
 
     #[test]
-    fn lists_the_accounts_sessions_in_its_profile_and_leaves_the_original_as_it_was() {
+    fn lists_the_accounts_sessions_in_its_own_window_and_leaves_the_original_as_it_was() {
         let mac = Mac::new();
         mac.list("lumen", "local_a", "one");
         mac.list("personal", "local_p", "theirs");
@@ -447,7 +447,7 @@ mod tests {
     }
 
     #[test]
-    fn a_conversation_the_profile_lacks_comes_whole_with_its_companion_folder() {
+    fn a_conversation_the_account_lacks_comes_whole_with_its_companion_folder() {
         let mac = Mac::new();
         mac.list("lumen", "local_a", "one");
         let text = "{\"type\":\"summary\"}\n{\"uuid\":\"1\"}\nnot json\n";
@@ -461,7 +461,7 @@ mod tests {
     }
 
     #[test]
-    fn nothing_is_copied_until_the_profile_signs_in_to_an_account() {
+    fn nothing_is_copied_until_the_account_signs_in() {
         let mac = Mac::new();
         mac.list("lumen", "local_a", "one");
         mac.write(".claude-lumen/projects/-work/one.jsonl", "{}");
@@ -477,7 +477,7 @@ mod tests {
         assert!(copy().is_err());
 
         mac.sign_in(LUMEN, "someone-else");
-        assert_eq!(copy().unwrap().sessions, 0, "another account's sessions are never offered");
+        assert_eq!(copy().unwrap().sessions, 0, "another sign_in's sessions are never offered");
         assert!(!mac.home.join(LUMEN).join("claude-code-sessions").exists());
     }
 
@@ -498,7 +498,7 @@ mod tests {
     }
 
     #[test]
-    fn says_what_is_left_out_and_never_replaces_what_the_profile_has() {
+    fn says_what_is_left_out_and_never_replaces_what_the_account_has() {
         let mac = Mac::new();
         for (record, conversation) in [("local_new", "new"), ("local_there", "there"), ("local_renamed", "renamed"), ("local_gone", "gone")] {
             mac.list("lumen", record, conversation);
@@ -543,7 +543,7 @@ mod tests {
     }
 
     #[test]
-    fn the_archived_index_comes_along_unless_the_profile_has_one() {
+    fn the_archived_index_comes_along_unless_the_account_has_one() {
         let mac = Mac::new();
         for org in ["org", "other"] {
             mac.write(&format!("{USUAL}/claude-code-sessions/lumen/{org}/local_{org}.json"), &format!(r#"{{"cliSessionId":"{org}"}}"#));
@@ -591,7 +591,7 @@ mod tests {
     }
 
     #[test]
-    fn project_memory_comes_only_with_a_conversation_and_keeps_what_the_profile_wrote() {
+    fn project_memory_comes_only_with_a_conversation_and_keeps_what_the_account_wrote() {
         let mac = Mac::new();
         for (project, conversation) in [("-work", "lacking"), ("-home", "there")] {
             mac.list("lumen", &format!("local_{conversation}"), conversation);
@@ -649,10 +649,10 @@ mod tests {
         let twiins = mac.twiins();
         let usual = mac.home.join(".claude");
         std::fs::create_dir_all(&usual).unwrap();
-        let made = twiins.add_profile(NewProfile { app: "claude", name: "Personal", colour: "red", existing_data_dir: None, existing_config_dir: Some(usual.clone()) }).unwrap();
+        let made = twiins.add_account(NewAccount { app: "claude", name: "Personal", colour: "red", existing_data_dir: None, existing_config_dir: Some(usual.clone()) }).unwrap();
         let old = mac.write("Library/Application Support/Claude-personal/kept.txt", "kept");
         mac.write("Twiins/apps/personal/Claude Personal.app/x", "");
-        let codes = || mac.twiins().profiles().unwrap().into_iter().find(|p| p.profile.id == made.id).unwrap().warnings.iter().map(|w| w.code).collect::<Vec<_>>();
+        let codes = || mac.twiins().accounts().unwrap().into_iter().find(|p| p.account.id == made.id).unwrap().warnings.iter().map(|w| w.code).collect::<Vec<_>>();
         assert_eq!(codes(), ["warning_beside_original"]);
 
         mac.processes.replace(vec![Process { pid: 7, command: format!("{CLAUDE} --user-data-dir={}", made.data_dir.display()) }]);
@@ -660,7 +660,7 @@ mod tests {
         mac.processes.replace(vec![]);
         twiins.use_original(&made.id).unwrap();
 
-        let now = twiins.profile(&made.id).unwrap();
+        let now = twiins.account(&made.id).unwrap();
         assert_eq!((now.adopted, now.data_dir, now.config_dir), (true, mac.home.join(USUAL), Some(usual)));
         assert!(codes().is_empty());
         assert!(old.exists());

@@ -1,6 +1,6 @@
 {
   "identifier": "default",
-  "description": "Lets the profiles window be dragged by its header",
-  "windows": ["profiles"],
+  "description": "Lets Twiins' window be dragged by its header",
+  "windows": ["main"],
   "permissions": ["core:window:allow-start-dragging"]
 }

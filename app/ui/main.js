@@ -140,14 +140,14 @@ document.addEventListener("keydown", (event) => {
 
 async function start() {
   if (!await refresh()) return;
-  if (state.profiles.length) await lookForMore().then(show).catch(() => {});
+  if (state.accounts.length) await lookForMore().then(show).catch(() => {});
   else actions["start-setup"]();
 }
 
 let checks = 0;
 start();
 window.addEventListener("focus", async () => {
-  if (await refresh() && state.profiles.length && !isSettingUp()) await lookForMore().then(show).catch(() => {});
+  if (await refresh() && state.accounts.length && !isSettingUp()) await lookForMore().then(show).catch(() => {});
 });
 setInterval(() => {
   checks += 1;

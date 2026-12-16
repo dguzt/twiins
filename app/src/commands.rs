@@ -1,29 +1,21 @@
-//! What the profiles window can ask for.
+//! What the window can ask for.
 use crate::actions::{self, twiins};
 use crate::upkeep::Links;
-use crate::{icons, login, report, tray, window};
+use crate::{login, report, tray, window};
 use std::path::PathBuf;
 use std::process::Command;
 use std::sync::Mutex;
 use std::time::Duration;
 use tauri::{AppHandle, Manager};
 use twiins_core::i18n::{self, Texts, LANGUAGES};
-use twiins_core::profile::Profile;
-use twiins_core::setup::{NewAccount, PlannedAccount};
+use twiins_core::account::Account;
+use twiins_core::setup::{RequestedAccount, PlannedAccount};
 use twiins_core::transfer::{CopiedSessions, OpenWindows, SessionCopy};
-use twiins_core::{Carry, LeftBehind, LinksState, NewProfile, ProfileStatus, SupportedApp, Usage};
-
-#[derive(serde::Serialize)]
-pub struct AppCard {
-    #[serde(flatten)]
-    app: SupportedApp,
-    icon: Option<String>,
-}
+use twiins_core::{Carry, LeftBehind, LinksState, NewAccount, AccountStatus, Usage};
 
 #[derive(serde::Serialize)]
 pub struct Overview {
-    profiles: Vec<ProfileStatus>,
-    apps: Vec<AppCard>,
+    accounts: Vec<AccountStatus>,
     links: LinksState,
     home: Option<PathBuf>,
     start_at_login: bool,
@@ -61,7 +53,7 @@ pub struct PendingProblem(Mutex<Option<Problem>>);
 pub fn show_problem(handle: &AppHandle, error: anyhow::Error) {
     *handle.state::<PendingProblem>().0.lock().unwrap() = Some(explain(error));
     let for_main_thread = handle.clone();
-    let _ = handle.run_on_main_thread(move || window::show_profiles(&for_main_thread));
+    let _ = handle.run_on_main_thread(move || window::show(&for_main_thread));
 }
 
 fn explain(error: anyhow::Error) -> Problem {
@@ -73,10 +65,8 @@ fn explain(error: anyhow::Error) -> Problem {
 #[tauri::command(async)]
 pub fn overview(handle: AppHandle) -> Result<Overview, Problem> {
     let twiins = twiins();
-    let apps = twiins.supported_apps().map_err(explain)?;
     Ok(Overview {
-        profiles: twiins.profiles().map_err(explain)?,
-        apps: apps.into_iter().map(|app| AppCard { icon: icons::data_url(&app), app }).collect(),
+        accounts: twiins.accounts().map_err(explain)?,
         links: twiins.links_state(&handle.state::<Links>().0.lock().unwrap()).unwrap_or(LinksState::Taken),
         home: std::env::var_os("HOME").map(PathBuf::from),
         start_at_login: login::is_on(),
@@ -92,7 +82,7 @@ pub fn overview(handle: AppHandle) -> Result<Overview, Problem> {
 }
 
 #[tauri::command(async)]
-pub fn add_profile(
+pub fn add_account(
     handle: AppHandle,
     app_id: String,
     name: String,
@@ -104,7 +94,7 @@ pub fn add_profile(
     let created = if keep_current {
         twiins().adopt(&app_id, &name, &colour)
     } else {
-        twiins().add_profile(NewProfile {
+        twiins().add_account(NewAccount {
             app: &app_id,
             name: &name,
             colour: &colour,
@@ -118,8 +108,8 @@ pub fn add_profile(
 }
 
 #[tauri::command(async)]
-pub fn remove_profile(handle: AppHandle, id: String) -> Result<Profile, Problem> {
-    let removed = twiins().remove_profile(&id).map_err(explain)?;
+pub fn remove_account(handle: AppHandle, id: String) -> Result<Account, Problem> {
+    let removed = twiins().remove_account(&id).map_err(explain)?;
     tray::refresh(&handle);
     Ok(removed)
 }
@@ -130,7 +120,7 @@ pub fn space() -> Result<Vec<LeftBehind>, Problem> {
 }
 
 #[tauri::command(async)]
-pub fn restore_removed(handle: AppHandle, id: String) -> Result<Profile, Problem> {
+pub fn restore_removed(handle: AppHandle, id: String) -> Result<Account, Problem> {
     let restored = twiins().restore_removed(&id).map_err(explain)?;
     tray::refresh(&handle);
     Ok(restored)
@@ -142,15 +132,15 @@ pub fn free_space(id: String) -> Result<(), Problem> {
 }
 
 #[tauri::command(async)]
-pub fn restore_profile(handle: AppHandle, profile: Profile) -> Result<(), Problem> {
-    twiins().restore_profile(profile).map_err(explain)?;
+pub fn restore_account(handle: AppHandle, account: Account) -> Result<(), Problem> {
+    twiins().restore_account(account).map_err(explain)?;
     tray::refresh(&handle);
     Ok(())
 }
 
 #[tauri::command(async)]
-pub fn open_profile(handle: AppHandle, id: String) -> Result<(), Problem> {
-    actions::open_profile(&id).map_err(explain)?;
+pub fn open_account(handle: AppHandle, id: String) -> Result<(), Problem> {
+    actions::open_account(&id).map_err(explain)?;
     tray::refresh(&handle);
     Ok(())
 }
@@ -175,8 +165,8 @@ pub fn problem_report(code: String) -> String {
 }
 
 #[tauri::command(async)]
-pub fn edit_profile(handle: AppHandle, id: String, name: String, colour: String) -> Result<(), Problem> {
-    twiins().edit_profile(&id, &name, &colour).map_err(explain)?;
+pub fn edit_account(handle: AppHandle, id: String, name: String, colour: String) -> Result<(), Problem> {
+    twiins().edit_account(&id, &name, &colour).map_err(explain)?;
     tray::refresh(&handle);
     Ok(())
 }
@@ -192,7 +182,7 @@ pub fn set_start_at_login(on: bool) -> Result<(), Problem> {
 }
 
 #[tauri::command(async)]
-pub fn set_profile_folders(handle: AppHandle, id: String, data_dir: PathBuf, config_dir: Option<PathBuf>) -> Result<(), Problem> {
+pub fn set_account_folders(handle: AppHandle, id: String, data_dir: PathBuf, config_dir: Option<PathBuf>) -> Result<(), Problem> {
     twiins().set_folders(&id, data_dir, config_dir).map_err(explain)?;
     tray::refresh(&handle);
     Ok(())
@@ -211,7 +201,7 @@ pub fn sessions_to_carry(id: String) -> Result<Option<Carry>, Problem> {
 }
 
 #[tauri::command(async)]
-pub fn reopen_profile(handle: AppHandle, id: String) -> Result<(), Problem> {
+pub fn reopen_account(handle: AppHandle, id: String) -> Result<(), Problem> {
     twiins().carry_sessions(&id).map_err(explain)?;
     if let Some(pid) = twiins().quit(&id).map_err(explain)? {
         for _ in 0..CLOSING_CHECKS {
@@ -221,13 +211,13 @@ pub fn reopen_profile(handle: AppHandle, id: String) -> Result<(), Problem> {
             std::thread::sleep(CLOSING_CHECK_EVERY);
         }
     }
-    actions::open_profile(&id).map_err(explain)?;
+    actions::open_account(&id).map_err(explain)?;
     tray::refresh(&handle);
     Ok(())
 }
 
 #[tauri::command(async)]
-pub fn back_up_profile(id: String, destination: PathBuf) -> Result<PathBuf, Problem> {
+pub fn back_up_account(id: String, destination: PathBuf) -> Result<PathBuf, Problem> {
     twiins().back_up(&id, &destination).map_err(explain)
 }
 
@@ -252,17 +242,17 @@ pub fn recover_links(handle: AppHandle) -> Result<(), Problem> {
 
 #[derive(serde::Serialize)]
 pub struct Found {
-    accounts: Vec<FoundAccount>,
+    sign_ins: Vec<FoundSignIn>,
     folders: Vec<FoundFolder>,
     unreadable: usize,
     original: Option<String>,
 }
 
 #[derive(serde::Serialize)]
-pub struct FoundAccount {
+pub struct FoundSignIn {
     id: String,
     signed_in: bool,
-    profile: Option<String>,
+    account: Option<String>,
     settings_folder: Option<PathBuf>,
     sessions: Vec<FoundSession>,
 }
@@ -273,7 +263,7 @@ pub struct FoundSession {
     last_used: Option<u64>,
 }
 
-/// A settings folder beside the usual one that no profile uses yet.
+/// A settings folder beside the usual one that no account uses yet.
 #[derive(serde::Serialize)]
 pub struct FoundFolder {
     path: PathBuf,
@@ -289,21 +279,21 @@ pub fn find_accounts(app_id: String) -> Result<Found, Problem> {
     Ok(Found {
         unreadable: found.unreadable.len(),
         original: found.original,
-        accounts: found
-            .accounts
+        sign_ins: found
+            .sign_ins
             .into_iter()
-            .map(|account| FoundAccount {
-                id: account.id,
-                signed_in: account.signed_in,
-                profile: account.profile,
-                settings_folder: account.settings_folder,
-                sessions: account.sessions.into_iter().map(session).collect(),
+            .map(|sign_in| FoundSignIn {
+                id: sign_in.id,
+                signed_in: sign_in.signed_in,
+                account: sign_in.account,
+                settings_folder: sign_in.settings_folder,
+                sessions: sign_in.sessions.into_iter().map(session).collect(),
             })
             .collect(),
         folders: found
             .settings_folders
             .into_iter()
-            .filter(|folder| folder.profile.is_none())
+            .filter(|folder| folder.account.is_none())
             .filter_map(|folder| {
                 Some(FoundFolder { name: folder.suggested_name?, path: folder.path, conversations: folder.conversations.len(), last_used: folder.last_used })
             })
@@ -312,12 +302,12 @@ pub fn find_accounts(app_id: String) -> Result<Found, Problem> {
 }
 
 #[tauri::command(async)]
-pub fn plan_setup(accounts: Vec<NewAccount>) -> Result<Vec<PlannedAccount>, Problem> {
+pub fn plan_setup(accounts: Vec<RequestedAccount>) -> Result<Vec<PlannedAccount>, Problem> {
     twiins().plan_setup(&accounts).map_err(explain)
 }
 
 #[tauri::command(async)]
-pub fn set_up(handle: AppHandle, accounts: Vec<NewAccount>) -> Result<Vec<Profile>, Problem> {
+pub fn set_up(handle: AppHandle, accounts: Vec<RequestedAccount>) -> Result<Vec<Account>, Problem> {
     let made = twiins().set_up(&accounts).map_err(explain)?;
     tray::refresh(&handle);
     Ok(made)
@@ -364,9 +354,9 @@ pub fn usage(id: String) -> Result<Usage, Problem> {
 
 #[tauri::command(async)]
 pub fn show_in_finder(id: String) -> Result<(), Problem> {
-    let profiles = twiins().profiles().map_err(explain)?;
-    if let Some(status) = profiles.iter().find(|status| status.profile.id == id) {
-        let folders = std::iter::once(&status.profile.data_dir).chain(&status.profile.config_dir).filter(|folder| folder.exists());
+    let accounts = twiins().accounts().map_err(explain)?;
+    if let Some(status) = accounts.iter().find(|status| status.account.id == id) {
+        let folders = std::iter::once(&status.account.data_dir).chain(&status.account.config_dir).filter(|folder| folder.exists());
         let _ = Command::new("/usr/bin/open").arg("-R").args(folders).status();
     }
     Ok(())

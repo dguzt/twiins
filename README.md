@@ -11,7 +11,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/github/license/dguzt/twiins" alt="MIT licence"></a>
 </p>
 
-<p align="center"><img src="docs/hero.png" width="720" alt="The Cmd-Tab switcher showing two Claude icons, one with a blue W for Work and one with an orange P for Personal."></p>
+<p align="center"><img src="docs/hero.png" width="720" alt="The Cmd-Tab switcher showing two Claude icons, the original one, and Claude Personal with an orange P."></p>
 
 <p align="center">
   <a href="https://github.com/dguzt/twiins/releases/latest/download/Twiins.dmg"><b>Download for Mac</b></a> ·

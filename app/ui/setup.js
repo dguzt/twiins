@@ -21,26 +21,26 @@ let searches = 0;
 export const isSettingUp = () => step !== null;
 
 const kept = (row) => row.original && row.desktop;
-const included = () => rows.filter((row) => row.include && !row.profile && !isCovered(row));
+const included = () => rows.filter((row) => row.include && !row.account && !isCovered(row));
 /** A folder found on its own stops being a separate account once another row takes it. */
 const isCovered = (row) => row.kind === "folder" && rows.some((other) => other !== row && other.include && !kept(other) && other.folder === row.folder);
 
 function newRow(values) {
-  const colour = nextColour([...state.profiles, ...rows].map((row) => row.colour));
+  const colour = nextColour([...state.accounts, ...rows].map((row) => row.colour));
   return { key: `row-${rows.length}`, name: "", colour, include: true, folder: null, original: false, desktop: false, command: true, sessions: [], open: false, query: "", ...values };
 }
 
 function rowsFrom(found) {
   rows = [];
-  for (const item of found.accounts) {
-    const profile = account(item.profile);
+  for (const item of found.sign_ins) {
+    const known = account(item.account);
     const suggested = found.folders.find((folder) => folder.path === item.settings_folder);
     rows.push(newRow({
-      kind: "desktop", desktop: true, sessions: item.sessions, signedIn: item.signed_in, folder: suggested?.path ?? null, profile: profile?.id,
-      original: item.signed_in, include: !profile, ...(profile ? { name: profile.name, colour: profile.colour } : { name: suggested?.name ?? "" }),
+      kind: "desktop", desktop: true, sessions: item.sessions, signedIn: item.signed_in, folder: suggested?.path ?? null, account: known?.id,
+      original: item.signed_in, include: !known, ...(known ? { name: known.name, colour: known.colour } : { name: suggested?.name ?? "" }),
     }));
   }
-  if (!found.accounts.some((item) => item.signed_in) && !originalIsKept) rows.unshift(newRow({ kind: "original", desktop: true, original: true }));
+  if (!found.sign_ins.some((item) => item.signed_in) && !originalIsKept) rows.unshift(newRow({ kind: "original", desktop: true, original: true }));
   for (const folder of found.folders) rows.push(newRow({ kind: "folder", name: folder.name, folder: folder.path, conversations: folder.conversations }));
   let number = 0;
   for (const row of rows) if (!row.name) row.name = t("account_number", { number: ++number });
@@ -78,7 +78,7 @@ function sessionList(row) {
 }
 
 function terminalCell(row) {
-  if (row.profile) return html`<span class="mono cut">${shown(account(row.profile)?.config_dir)}</span>`;
+  if (row.account) return html`<span class="mono cut">${shown(account(row.account)?.config_dir)}</span>`;
   if (kept(row)) return html`<span class="mono">~/.claude</span>`;
   if (row.kind === "folder") return html`<span class="mono cut" title="${row.folder}">${shown(row.folder)}</span><span class="muted number">${plural("conversations", row.conversations)}</span>`;
   if (!folders.length) return html`<span class="muted">${t("new_folder")}</span>`;
@@ -87,9 +87,9 @@ function terminalCell(row) {
 }
 
 const nameError = (row) => {
-  if (!row.include || row.profile) return "";
+  if (!row.include || row.account) return "";
   if (!row.name.trim()) return t("name_missing");
-  const others = [...state.profiles, ...included().filter((other) => other !== row)];
+  const others = [...state.accounts, ...included().filter((other) => other !== row)];
   const same = others.find((other) => sameName(other.name, row.name));
   if (same?.kind === "folder" && row.desktop && !kept(row)) return t("join_folder", { folder: shown(same.folder) });
   return same ? t("name_taken", { name: row.name.trim() }) : "";
@@ -98,15 +98,15 @@ const nameError = (row) => {
 function foundRow(row) {
   if (isCovered(row)) return false;
   const latest = row.sessions[0]?.title;
-  const detail = row.profile ? t("already_added") : row.signedIn ? t("signed_in") : row.kind === "original" ? t("not_signed_in") : latest && t("latest_session", { title: latest });
-  return html`<div class="table-row ${row.include || row.profile ? "" : "off"}">
+  const detail = row.account ? t("already_added") : row.signedIn ? t("signed_in") : row.kind === "original" ? t("not_signed_in") : latest && t("latest_session", { title: latest });
+  return html`<div class="table-row ${row.include || row.account ? "" : "off"}">
     <input type="radio" name="original" data-change="original" data-value="${row.key}" data-key="original-${row.key}" aria-label="${t("stays_in_original", { name: row.name })}" ${row.original ? "checked" : ""} ${originalIsKept || !row.desktop ? "disabled" : ""}>
-    <div class="column"><div class="row" style="gap: 10px"><button type="button" class="bare" data-do="look" data-value="${row.key}" data-key="look-${row.key}" aria-label="${t("change_colour", { name: row.name })}" ${row.profile ? "disabled" : ""}>${accountIcon(row)}</button>
-      <input type="text" class="field" data-input="name" data-value="${row.key}" data-key="name-${row.key}" value="${row.name}" autocomplete="off" aria-label="${t("name")}" aria-describedby="error-${row.key}" ${row.profile ? "disabled" : ""}></div>
+    <div class="column"><div class="row" style="gap: 10px"><button type="button" class="bare" data-do="look" data-value="${row.key}" data-key="look-${row.key}" aria-label="${t("change_colour", { name: row.name })}" ${row.account ? "disabled" : ""}>${accountIcon(row)}</button>
+      <input type="text" class="field" data-input="name" data-value="${row.key}" data-key="name-${row.key}" value="${row.name}" autocomplete="off" aria-label="${t("name")}" aria-describedby="error-${row.key}" ${row.account ? "disabled" : ""}></div>
       <span class="field-error" id="error-${row.key}" role="status" style="min-height: 0; padding-left: 54px">${nameError(row)}</span></div>
     <div class="column">${sessionsButton(row)}${detail && html`<span class="muted cut" title="${detail}">${detail}</span>`}</div>
     <div class="column">${terminalCell(row)}</div>
-    <input type="checkbox" data-change="include" data-value="${row.key}" data-key="include-${row.key}" aria-label="${t("add")}: ${row.name}" ${row.include || row.profile ? "checked" : ""} ${row.profile ? "disabled" : ""}>
+    <input type="checkbox" data-change="include" data-value="${row.key}" data-key="include-${row.key}" aria-label="${t("add")}: ${row.name}" ${row.include || row.account ? "checked" : ""} ${row.account ? "disabled" : ""}>
   </div>${row.open && sessionList(row)}`;
 }
 
@@ -208,7 +208,7 @@ export const setupActions = {
   review: () => run(review),
   back: () => { step = "found"; draw(); },
   "apply-setup": () => run(async () => {
-    made = (await invoke("set_up", { accounts: asAccounts() })).map((profile) => profile.id);
+    made = (await invoke("set_up", { accounts: asAccounts() })).map(({ id }) => id);
     step = "done";
     await lookForMore();
   }),

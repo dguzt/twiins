@@ -54,8 +54,8 @@ export async function copySessions(p) {
     <div class="card"><label class="line"><input type="checkbox" name="all" data-key="all" ${chosen.size === everything.length ? "checked" : ""}><span class="grow">${t("select_all")}</span><span class="muted number">${plural("sessions", everything.length)}</span></label>
       <ul class="sessions" data-scroll="sessions" aria-label="${title}">${plan.ready.map(sessionLine)}</ul></div>
     ${card(leftOut(plan))}
-    <div class="column gap"><p class="muted">${t("copy_close_windows")}</p><div class="card">${windowLine(t("original_claude"), open.original)}${windowLine(p.name, open.profile)}</div></div>
-    ${dialogButtons(plural("copy_sessions_count", chosen.size), { disabled: copying || !chosen.size || open.original || open.profile })}</form>`;
+    <div class="column gap"><p class="muted">${t("copy_close_windows")}</p><div class="card">${windowLine(t("original_claude"), open.original)}${windowLine(p.name, open.account)}</div></div>
+    ${dialogButtons(plural("copy_sessions_count", chosen.size), { disabled: copying || !chosen.size || open.original || open.account })}</form>`;
   const draw = () => paint($("dialog"), content());
 
   const isOpen = openDialog(title, content(), {

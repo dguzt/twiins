@@ -29,7 +29,7 @@ const rows: Row[] = [
   { depth: 2, name: 'Twiins/apps/acme', kind: 'claude', tag: tag.dock, at: 5 },
 ];
 
-const NOTE = `# Twiins profile: Acme
+const NOTE = `# Twiins account: Acme
 
 This Claude account runs from its own folder: \`~/.claude-acme\`.
 Its sessions, history, skills, plugins and settings live there, not in \`~/.claude\`.
@@ -116,7 +116,7 @@ const note = NOTE.replace(/&/g, '&amp;').replace(/</g, '&lt;').split('\n').map((
               <span style="--c:var(--rose)"><i></i>Personal</span>
               <span class="hot" style="--c:var(--acme)"><i></i>Acme</span>
               <hr>
-              <span set:html={t.open.profiles} />
+              <span set:html={t.open.accounts} />
             </div>
           </div>
           <p class="label">{t.open.click}</p>

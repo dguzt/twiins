@@ -23,11 +23,11 @@ let menu = null;
 let found = { folders: [], original: true };
 let copyable = {};
 
-export const account = (id) => state.profiles.find((profile) => profile.id === id);
-export const needsAttention = () => state.profiles.some((p) => p.needs_reopen || fixFor(p));
+export const account = (id) => state.accounts.find((p) => p.id === id);
+export const needsAttention = () => state.accounts.some((p) => p.needs_reopen || fixFor(p));
 export const isWaiting = () => opening.size > 0;
 const fixFor = (p) => FIXABLE.find((code) => p.warnings.some((warning) => warning.code === code));
-const otherAccount = (p) => state.profiles.find((other) => other.adopted && other.id !== p.id)?.name ?? t("another_account");
+const otherAccount = (p) => state.accounts.find((other) => other.adopted && other.id !== p.id)?.name ?? t("another_account");
 
 function isOpening(p) {
   const since = opening.get(p.id);
@@ -86,17 +86,17 @@ function suggestions() {
 }
 
 export function accountsPage() {
-  if (!state.profiles.length) {
+  if (!state.accounts.length) {
     return html`<h1>${t("page_accounts")}</h1><div class="card"><div class="line"><span class="grow muted">${t("no_accounts")}</span>
       <button type="button" class="button primary" data-do="start-setup" data-key="start-setup">${t("setup_title")}</button></div></div>`;
   }
   return html`<div class="row"><h1 class="grow">${t("page_accounts")}</h1><button type="button" class="button primary" data-do="add" data-key="add">${t("add_account")}</button></div>
-    <ul class="column" style="gap: 10px">${state.profiles.map(row)}</ul>${suggestions()}`;
+    <ul class="column" style="gap: 10px">${state.accounts.map(row)}</ul>${suggestions()}`;
 }
 
 export async function lookForMore() {
   found = await invoke("find_accounts", { appId: CLAUDE });
-  const separate = state.profiles.filter((p) => !p.adopted);
+  const separate = state.accounts.filter((p) => !p.adopted);
   const counts = separate.map((p) => invoke("sessions_to_copy", { id: p.id }).then((plan) => [p.id, plan.ready.length], () => [p.id, 0]));
   copyable = Object.fromEntries(await Promise.all(counts));
 }
@@ -111,7 +111,7 @@ function accountDialog({ editing = null, name = "", folders = { data: null, conf
   const form = { name, colour: editing?.colour ?? nextColour(), folders: { ...folders }, showFolders: false, resetting: false, command: editing?.command?.name ?? "" };
   const title = t(editing ? "edit_account" : "add_account");
   const typed = () => $("dialog").querySelector("[name=name]").value;
-  const taken = () => state.profiles.some((p) => p.id !== editing?.id && sameName(p.name, form.name));
+  const taken = () => state.accounts.some((p) => p.id !== editing?.id && sameName(p.name, form.name));
   let previewTimer;
 
   const folder = (kind, label) => html`<div class="row"><span class="grow column"><span>${label}</span><span class="muted mono cut" title="${form.folders[kind] ?? ""}">${form.folders[kind] ? shown(form.folders[kind]) : t("folder_new")}</span></span>
@@ -151,12 +151,12 @@ function accountDialog({ editing = null, name = "", folders = { data: null, conf
     const { data: dataDir, config: configDir } = form.folders;
     const common = { name: form.name.trim(), colour: form.colour };
     if (!editing) {
-      await invoke("add_profile", { appId: CLAUDE, keepCurrent: original, dataDir, configDir, ...common });
+      await invoke("add_account", { appId: CLAUDE, keepCurrent: original, dataDir, configDir, ...common });
     } else {
       if (dataDir !== editing.data_dir || configDir !== (editing.config_dir ?? null)) {
-        await invoke("set_profile_folders", { id: editing.id, dataDir, configDir });
+        await invoke("set_account_folders", { id: editing.id, dataDir, configDir });
       }
-      await invoke("edit_profile", { id: editing.id, ...common });
+      await invoke("edit_account", { id: editing.id, ...common });
     }
     closeDialog();
     await lookForMore();
@@ -176,7 +176,7 @@ function accountDialog({ editing = null, name = "", folders = { data: null, conf
     "back-up": () => run(async () => {
       const destination = await invoke("choose_folder", { prompt: t("back_up_prompt") });
       if (!destination) return;
-      const made = await invoke("back_up_profile", { id: editing.id, destination });
+      const made = await invoke("back_up_account", { id: editing.id, destination });
       notify(t("backed_up", { folder: shown(made) }));
     }),
     "start-over": () => {
@@ -207,7 +207,7 @@ async function askReopen(p) {
       closeDialog();
       reopening = p.id;
       await refresh();
-      try { await invoke("reopen_profile", { id: p.id }); } finally { reopening = null; }
+      try { await invoke("reopen_account", { id: p.id }); } finally { reopening = null; }
     }),
   });
 }
@@ -251,12 +251,12 @@ function askFix(p) {
       if (choice === "remove") { askRemove(p); return null; }
       return run(async () => {
         if (choice === "own") await invoke("give_own_data_folder", { id: p.id });
-        if (choice === "usual") await invoke("set_profile_folders", { id: p.id, dataDir: p.data_dir, configDir: `${state.home}/.claude` });
-        if (choice === "empty") await invoke("set_profile_folders", { id: p.id, dataDir: p.data_dir, configDir: p.config_dir });
+        if (choice === "usual") await invoke("set_account_folders", { id: p.id, dataDir: p.data_dir, configDir: `${state.home}/.claude` });
+        if (choice === "empty") await invoke("set_account_folders", { id: p.id, dataDir: p.data_dir, configDir: p.config_dir });
         if (choice === "choose") {
           const dataDir = await invoke("choose_folder", { prompt: t("choose_folder_data_prompt") });
           if (!dataDir) return;
-          await invoke("set_profile_folders", { id: p.id, dataDir, configDir: p.config_dir });
+          await invoke("set_account_folders", { id: p.id, dataDir, configDir: p.config_dir });
         }
         closeDialog();
         notify(t("fixed", { name: p.name }));
@@ -276,11 +276,11 @@ function askRemove(p) {
     <div class="column" style="gap: 6px"><h3>${t("is_kept")}</h3><div class="card">${path(p.data_dir, "data-size")}${p.config_dir && path(p.config_dir, "settings-size")}</div></div>
     ${dialogButtons(t("remove"))}</form>`, {
     submit: () => run(async () => {
-      const removed = await invoke("remove_profile", { id: p.id });
+      const removed = await invoke("remove_account", { id: p.id });
       closeDialog();
       await lookForMore();
       notify(t("removed", { name: p.name }), { label: t("undo"), run: () => run(async () => {
-        await invoke("restore_profile", { profile: removed });
+        await invoke("restore_account", { account: removed });
         await lookForMore();
       }) });
     }),
@@ -294,7 +294,7 @@ function askRemove(p) {
 
 export function openAccount(id) {
   if (!account(id)?.pid) opening.set(id, Date.now());
-  return run(() => invoke("open_profile", { id }).catch((error) => { opening.delete(id); throw error; }));
+  return run(() => invoke("open_account", { id }).catch((error) => { opening.delete(id); throw error; }));
 }
 
 async function toggleCommand(p) {
@@ -312,7 +312,7 @@ export const accountActions = {
   add: () => accountDialog({}),
   "add-found": ({ dataset }) => {
     if (dataset.index === "original") {
-      const beside = state.profiles.find((p) => fixFor(p) === "warning_beside_original");
+      const beside = state.accounts.find((p) => fixFor(p) === "warning_beside_original");
       if (beside) askUseOriginal(beside);
       else accountDialog({ original: true });
       return;
